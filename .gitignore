@@ -1,0 +1,19 @@
+# Build output
+build/
+dist/
+*.spec
+icon.ico
+
+# Virtual environments
+.venv/
+.venv-linux/
+
+# Python
+__pycache__/
+*.pyc
+
+# Organisation-specific defaults (logo, colours, paths) – keep private
+stepwise-central.json
+
+# Your recordings and exports
+*.stepwise
