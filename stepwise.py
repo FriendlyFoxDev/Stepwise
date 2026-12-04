@@ -961,7 +961,7 @@ def default_settings():
         "hotkey_shot": "ctrl+shift+f9",
         "merge_keys": True, "merge_clicks": True, "auto_clean": True, "auto_redact_pw": True,
         "keys_no_image": True, "merge_menus": True, "auto_sensitive": True, "auto_zoom": True, "auto_title": True,
-        "click_style": "ring", "desc_tone": "formal",
+        "click_style": "ring", "mark_color": "", "mark_plain": False, "desc_tone": "formal",
         "hide_mode": "minimize", "record_text": True, "all_monitors": False, "sounds": True,
         "capture_mode": "window", "record_scroll": True, "show_overlay": True,
         "loupe_mode": "premium", "loupe_zoom": 2.3, "loupe_size": 0.38,
@@ -999,6 +999,7 @@ def load_settings():
         s["desc_tone"] = "formal"
     if s.get("click_style") not in ("ring", "spotlight", "cursor", "number", "frame", "classic", "none"):
         s["click_style"] = "ring"
+    s["mark_color"], s["mark_plain"] = valid_color(s.get("mark_color")), bool(s.get("mark_plain"))
     if s["capture_mode"] not in CAPTURE_MODES:
         s["capture_mode"] = "window"
     if s["loupe_mode"] not in ("premium", "all", "off"):
@@ -1034,7 +1035,8 @@ def save_settings(s):
 
 CENTRAL_NAME = "stepwise-central.json"
 CENTRAL_KEYS = ("brand_color", "doc_style", "formats", "export_langs", "export_dir", "loupe_mode", "loupe_zoom",
-                "loupe_size", "capture_mode", "record_text", "record_scroll", "click_style", "desc_tone") + AUTO_KEYS
+                "loupe_size", "capture_mode", "record_text", "record_scroll", "click_style", "mark_color", "mark_plain",
+                "desc_tone") + AUTO_KEYS
 CENTRAL_NEVER = ("last_dir", "central_file", "logo")
 
 
@@ -1197,6 +1199,12 @@ def set_ui_accent(hex_color):
     ACCENT, ACCENT_HOVER = rgb_to_hex(c), rgb_to_hex(mix(c, (0, 0, 0), 0.16))
 
 
+def valid_color(value):
+    """"#rrggbb" oder "" (= Standardfarbe)."""
+    value = str(value or "").lower()
+    return value if re.fullmatch(r"#[0-9a-f]{6}", value) else ""
+
+
 def brand_of(settings=None):
     settings = settings or {}
     try:
@@ -1209,6 +1217,7 @@ def brand_of(settings=None):
     return {"color": color, "logo": logo, "on": on, "on_muted": mix(on, color, 0.22), "ink": ink,
             "dark": mix(color, (0, 0, 0), 0.22), "soft": mix(color, (255, 255, 255), 0.88),
             "loupe_mode": settings.get("loupe_mode", "premium"),
+            "mark_color": valid_color(settings.get("mark_color")), "mark_plain": bool(settings.get("mark_plain")),
             "click_style": settings.get("click_style", "ring") if settings.get("click_style") in CLICK_STYLES else "ring",
             "loupe_zoom": float(settings.get("loupe_zoom", 2.3)), "loupe_size": float(settings.get("loupe_size", 0.38))}
 
@@ -1703,59 +1712,122 @@ def loupe_params(step, style, brand):
             float(lp.get("size") or brand.get("loupe_size", 0.38)), lp.get("corner") or "auto")
 
 
-def add_loupe(img, pt, accent=ACCENT_RGB, zoom=2.3, size=0.38, corner="auto"):
-    """Vergrößerte Lupe einer Bildstelle, als Kreis in einer Bildecke mit Verbindungslinie."""
-    from PIL import ImageFilter
-    img = img.convert("RGB").copy()
-    w, h = img.size
+LOUPE_BEAM = 0.16                            # Deckkraft des Lichtstrahls, 0 = unsichtbar
+
+
+def _loupe_unit(r, shape):
+    """Maßeinheit für Rand und Schatten; flache Rechtecke bekommen keinen hauchdünnen Rand."""
+    return (max(r, 60) if shape == "rect" else r) / 84
+
+
+def loupe_geometry(w, h, pt, zoom=2.3, size=0.38, corner="auto", pos=None, shape="circle", aspect=1.0,
+                   beam=LOUPE_BEAM):
+    """Lage der Lupe in einem w×h-Bild: (px, py, x, y, r, zoom, aspect, shape, beam). (px, py) = Quellpunkt,
+    (x, y) = Linsenmitte, r = halbe Höhe, halbe Breite = r*aspect. None = Bild zu klein.
+    Ohne feste Ecke oder Position wird eine Stelle neben dem Quellpunkt vorgeschlagen."""
     if not pt:
-        return img
-    x, y = pt
+        return None
     m = min(w, h)
     D = int(min(m * size, m * 0.62, 720))
-    if D < 70:
-        return img
+    shape = "rect" if shape == "rect" else "circle"
+    if D < (40 if shape == "rect" else 70):
+        return None
     zoom = max(1.1, zoom)
-    r = D / zoom / 2
-    l = min(max(x - r, 0), max(0, w - 2 * r))
-    t = min(max(y - r, 0), max(0, h - 2 * r))
-    src = img.crop((int(l), int(t), int(l + 2 * r), int(t + 2 * r))).resize((D, D), Image.LANCZOS)
-    margin = int(m * 0.04)
-    pos = {"tl": (margin, margin), "tr": (w - D - margin, margin),
-           "bl": (margin, h - D - margin), "br": (w - D - margin, h - D - margin)}
-    if corner in pos:
-        cx, cy = pos[corner]
+    r = D / 2
+    aspect = min(max(aspect, 0.5), 8.0, w * 0.46 / r) if shape == "rect" else 1.0
+    hw = r * aspect
+    clamp = lambda v, lo, hi: min(max(v, lo), max(lo, hi))
+    px, py = clamp(pt[0], hw / zoom, w - hw / zoom), clamp(pt[1], r / zoom, h - r / zoom)
+    margin = m * 0.04
+    corners = {"tl": (margin + hw, margin + r), "tr": (w - margin - hw, margin + r),
+               "bl": (margin + hw, h - margin - r), "br": (w - margin - hw, h - margin - r)}
+    down = 1 if py < h * 0.6 else -1
+    if corner in corners:
+        x, y = corners[corner]
+    elif pos:
+        x, y = pos
+    elif shape == "rect":                    # breite Linse: darunter bzw. darüber
+        x, y = px, py + down * (r + r / zoom + m * 0.08)
     else:
-        cx, cy = max(pos.values(), key=lambda c: math.hypot(c[0] + D / 2 - x, c[1] + D / 2 - y))
-    ccx, ccy = cx + D / 2, cy + D / 2
-    ring = max(5, D // 42)
-    # Verbindungslinie von der Stelle zur Lupe (nur wenn die Stelle außerhalb der Lupe liegt)
-    dist = math.hypot(ccx - x, ccy - y)
-    if dist > D / 2 + ring + 30:
-        ang = math.atan2(ccy - y, ccx - x)
-        ex, ey = ccx - math.cos(ang) * (D / 2 + ring), ccy - math.sin(ang) * (D / 2 + ring)
-        sx, sy = x + math.cos(ang) * 22, y + math.sin(ang) * 22
-        d = ImageDraw.Draw(img)
-        lw = max(3, D // 110)
-        d.line([(sx, sy), (ex, ey)], fill=(255, 255, 255), width=lw + 4)
-        d.line([(sx, sy), (ex, ey)], fill=accent, width=lw)
-    # Schatten
-    blur = max(8, D // 22)
-    pad = blur * 3
-    sh = Image.new("L", (D + 2 * pad, D + 2 * pad), 0)
-    ImageDraw.Draw(sh).ellipse([pad, pad + blur * 0.6, pad + D, pad + D + blur * 0.6], fill=120)
-    sh = sh.filter(ImageFilter.GaussianBlur(blur))
-    img.paste(Image.new("RGB", sh.size, (15, 15, 20)), (int(cx - pad), int(cy - pad)), sh)
-    # weißer Ring, Inhalt, Akzentring
-    R = D + 2 * ring
-    img.paste(Image.new("RGB", (R, R), (255, 255, 255)), (int(cx - ring), int(cy - ring)), _aa_mask((R, R), "circle"))
-    img.paste(src, (int(cx), int(cy)), _aa_mask((D, D), "circle"))
-    S = 3
-    ov = Image.new("RGBA", (R * S, R * S), (0, 0, 0, 0))
-    ImageDraw.Draw(ov).ellipse([1, 1, R * S - 2, R * S - 2], outline=accent + (255,), width=max(2, ring // 2) * S)
-    ov = ov.reduce(S)
-    img.paste(ov, (int(cx - ring), int(cy - ring)), ov)
+        x, y = px + (1 if px < w / 2 else -1) * D * 1.15, py + down * D * 0.55
+    e = 6 * _loupe_unit(r, shape)            # Platz für den Rand, damit nichts abgeschnitten wird
+    return (px, py, clamp(x, hw + e, w - hw - e), clamp(y, r + e, h - r - e), r, zoom, aspect, shape, beam)
+
+
+def _outline(cx, cy, hw, hh, rad):
+    """Randpunkte eines abgerundeten Rechtecks (rad = hw = hh ergibt den Kreis)."""
+    pts = []
+    for sx, sy, start in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+        for step in range(19):
+            a = math.radians(start + step * 5)
+            pts.append((cx + sx * (hw - rad) + rad * math.cos(a), cy + sy * (hh - rad) + rad * math.sin(a)))
+    return pts
+
+
+def _hull(points):
+    """Konvexe Hülle (Andrew) – für den Strahl, der Quelle und Linse vollständig einschließt."""
+    pts = sorted(set(points))
+    def half(seq):
+        out = []
+        for p in seq:
+            while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                    - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out[:-1]
+    return half(pts) + half(reversed(pts))
+
+
+def draw_loupe(img, clean, geo, color):
+    """Zeichnet die Lupe auf img; vergrößert wird aus clean (Bild ohne Klickmarke)."""
+    img = img.convert("RGB").copy()
+    px, py, x, y, r, zoom, aspect, shape, beam = geo
+    u, hw = _loupe_unit(r, shape), r * aspect
+    sw_, sh_ = hw / zoom, r / zoom                      # halbe Maße der Quellstelle
+    rad = r if shape == "circle" else min(r * 0.45, 22 * u)
+    srad = sh_ if shape == "circle" else rad / zoom
+    stops, white = mark_colors(color), (255, 255, 255)
+
+    def form(cx, cy, w2, h2, corner, grow, width=0):
+        """(Bildausschnitt, Zeichenfunktion) der Form, um grow vergrößert; width > 0 = nur der Rand."""
+        box = [cx - w2 - grow, cy - h2 - grow, cx + w2 + grow, cy + h2 + grow]
+        if shape == "circle":
+            return box, _circle(cx, cy, h2 + grow, width)
+        return box, _rrect((cx - w2, cy - h2, cx + w2, cy + h2), grow, corner + grow, width)
+
+    def paint(spec, fill, alpha=255):
+        _paint(img, spec[0], spec[1], fill, alpha)
+
+    if beam > 0:
+        pts = _hull(_outline(px, py, sw_, sh_, srad) + _outline(x, y, hw, r, rad))
+        box = [min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)]
+        _paint(img, box, lambda d, z, ox, oy: d.polygon([((qx - ox) * z, (qy - oy) * z) for qx, qy in pts],
+                                                        fill=255), stops, round(min(beam, 1) * 255))
+    # Quellstelle
+    paint(form(px, py, sw_, sh_, srad, 1.5 * u, 3 * u), white, 230)
+    paint(form(px, py, sw_, sh_, srad, 0.75 * u, 1.5 * u), stops)
+    # Linse: Schatten, weißer Rand, Inhalt, Glanz, Verlaufsring
+    box, fn = form(x, y + 14 * u, hw, r, rad, 4 * u)
+    _paint(img, [box[0] - 36 * u, box[1] - 36 * u, box[2] + 36 * u, box[3] + 36 * u], fn, (23, 16, 58), 100,
+           blur=16 * u)
+    paint(form(x, y, hw, r, rad, 4 * u), white)
+    W, H = int(hw * 2), int(r * 2)
+    src = clean.convert("RGB").resize((W, H), Image.LANCZOS, box=(max(0, px - sw_), max(0, py - sh_),
+                                      min(clean.width, px + sw_), min(clean.height, py + sh_)))
+    mask = _aa_mask((W, H), "circle") if shape == "circle" else _aa_mask((W, H), "round", rad)
+    img.paste(src, (round(x - hw), round(y - r)), mask)
+    if shape == "circle":
+        arc = [x - r * 0.8 - 2.5 * u, y - r * 0.8 - 2.5 * u, x + r * 0.8 + 2.5 * u, y + r * 0.8 + 2.5 * u]
+        _paint(img, [x - r, y - r, x + r, y + r], lambda d, z, ox, oy: d.arc(
+            [(v - o) * z for v, o in zip(arc, (ox, oy, ox, oy))], 194, 256,
+            fill=255, width=max(1, int(5 * u * z))), white, 190)
+    paint(form(x, y, hw, r, rad, 5.5 * u, 3 * u), stops)
     return img
+
+
+def add_loupe(img, pt, accent=ACCENT_RGB, zoom=2.3, size=0.38, corner="auto", pos=None, clean=None):
+    geo = loupe_geometry(img.width, img.height, pt, zoom, size, corner, pos)
+    return draw_loupe(img, clean or img, geo, accent) if geo else img.convert("RGB").copy()
 
 
 # ── Ebenen über dem Screenshot ──────────────────────────────────────────
@@ -1785,13 +1857,34 @@ def _region_mask(size, box, fn, scale=3, blur=0):
     return m, (l, t, r, b)
 
 
+def mark_colors(color):
+    """Drei Stützfarben des Verlaufs für Lupe und Klickmarken. Mit der Standardfarbe der abgenommene
+    Verlauf, mit eigener Firmenfarbe Abstufungen davon."""
+    color = tuple(color)
+    if color == hex_to_rgb(DEFAULT_BRAND):
+        return [(255, 122, 89), (255, 61, 119), (177, 76, 255)]
+    return [mix(color, (255, 255, 255), 0.25), color, mix(color, (0, 0, 0), 0.2)]
+
+
+def _gradient(size, stops):
+    """Diagonaler Verlauf über drei Farben (wie linear-gradient 135deg, Mitte bei 55 %)."""
+    v = Image.linear_gradient("L")
+    diag = Image.blend(v, v.transpose(Image.TRANSPOSE), 0.5).resize(size, Image.BILINEAR)
+    a, b, c = stops
+    lut = lambda i: [round(a[i] + (b[i] - a[i]) * n / 140) if n <= 140
+                     else round(b[i] + (c[i] - b[i]) * (n - 140) / 115) for n in range(256)]
+    return Image.merge("RGB", [diag.point(lut(i)) for i in range(3)])
+
+
 def _paint(img, box, fn, color, alpha=255, blur=0):
+    """color = eine Farbe oder eine Liste aus drei Farben (Verlauf)."""
     m, bx = _region_mask(img.size, box, fn, blur=blur)
     if m is None:
         return
     if alpha < 255:
         m = m.point(lambda v: v * alpha // 255)
-    img.paste(Image.new("RGB", (bx[2] - bx[0], bx[3] - bx[1]), color), bx[:2], m)
+    size = (bx[2] - bx[0], bx[3] - bx[1])
+    img.paste(_gradient(size, color) if isinstance(color, list) else Image.new("RGB", size, color), bx[:2], m)
 
 
 def _circle(cx, cy, r, width=0):
@@ -1824,8 +1917,8 @@ def _usable_rect(img, rect):
     return None
 
 
-def draw_click(img, click, style, color, n=None):
-    """Zeichnet den Klick im gewählten Stil (siehe CLICK_STYLES)."""
+def draw_click(img, click, style, color, n=None, plain=False):
+    """Zeichnet den Klick im gewählten Stil (siehe CLICK_STYLES). plain = ohne Leuchten, Höfe und Verlauf."""
     if not click or style == "none":
         return img
     pt, end = click.get("pt"), click.get("end")
@@ -1844,62 +1937,80 @@ def draw_click(img, click, style, color, n=None):
         style = "ring" if pt else "none"
     if style == "none":
         return img
+    u = 1.4 * k                       # Maßeinheit des Entwurfs
+    stops = [color] * 3 if plain else mark_colors(color)
+    # Kontur, die sich von der Farbe abhebt: dunkel um helle Farben, sonst weiß
+    edge = (23, 22, 43) if is_light(color) else white
+    pink = stops[1]
+    frame = None
+    if rect:
+        frame = [rect[0] - 6 * u, rect[1] - 6 * u, rect[2] + 6 * u, rect[3] + 6 * u]
+    grow = lambda r, d: [r[0] - d, r[1] - d, r[2] + d, r[3] + d]
+    around = lambda cx, cy, r: [cx - r, cy - r, cx + r, cy + r]
     if style == "spotlight":
         hole = Image.new("L", img.size, 0)
         hd = ImageDraw.Draw(hole)
-        pad = 16 * k
-        if rect:
-            l, t, r, b = rect
-            hd.rounded_rectangle([l - pad, t - pad, r + pad, b + pad], radius=18 * k, fill=255)
+        if frame:
+            hd.rounded_rectangle(frame, radius=12 * u, fill=255)
         for p in (pt, end):
             if p and not (rect and rect[0] <= p[0] <= rect[2] and rect[1] <= p[1] <= rect[3]):
-                rr = 70 * k
-                hd.ellipse([p[0] - rr, p[1] - rr, p[0] + rr, p[1] + rr], fill=255)
-        hole = hole.filter(ImageFilter.GaussianBlur(6 * k))
-        dark = Image.blend(img, Image.new("RGB", img.size, (15, 18, 30)), 0.62)
+                hd.ellipse(around(p[0], p[1], 50 * u), fill=255)
+        hole = hole.filter(ImageFilter.GaussianBlur(u))
+        dark = Image.blend(img, Image.new("RGB", img.size, (18, 15, 42)), 0.62)
         img.paste(Image.composite(img, dark, hole))
-        if rect:
-            _paint(img, [rect[0] - 40 * k, rect[1] - 40 * k, rect[2] + 40 * k, rect[3] + 40 * k],
-                   _rrect(rect, 10 * k, 14 * k, 3 * k), white)
+        if frame:
+            if not plain:
+                _paint(img, grow(frame, 30 * u), _rrect(frame, 2 * u, 14 * u, 5 * u), white, 105, blur=7 * u)
+            _paint(img, grow(frame, 3 * u), _rrect(frame, 1.25 * u, 13 * u, 2.5 * u), white)
         return img
     if style == "frame":
-        l, t, r, b = rect
-        box = [l - 40 * k, t - 40 * k, r + 40 * k, b + 40 * k]
-        _paint(img, box, _rrect(rect, 8 * k, 14 * k, 8 * k), color, 120, blur=8 * k)
-        _paint(img, box, _rrect(rect, 7 * k, 13 * k, 4 * k), color)
+        if not plain:
+            _paint(img, grow(frame, 4 * u), _rrect(frame, 0, 12 * u), pink, 18)
+            _paint(img, grow(frame, 30 * u), _rrect(frame, 4 * u, 15 * u, 7 * u), pink, 150, blur=7 * u)
+        _paint(img, grow(frame, 4 * u), _rrect(frame, 3.5 * u, 15 * u, 7 * u), edge)
+        _paint(img, grow(frame, 2 * u), _rrect(frame, 1.75 * u, 13 * u, 3.5 * u), stops)
         return img
     x, y = pt
-    box = [x - 120 * k, y - 120 * k, x + 120 * k, y + 120 * k]
-    if style == "ring":
-        _paint(img, box, _circle(x, y, 46 * k), color, 90, blur=10 * k)
-        _paint(img, box, _circle(x, y, 30 * k, 5 * k), white)
-        _paint(img, box, _circle(x, y, 27 * k, 4 * k), color)
-        _paint(img, box, _circle(x, y, 7 * k), color)
+    if style == "ring" and plain:
+        _paint(img, around(x, y, 23 * u), _circle(x, y, 22 * u, 6.5 * u), edge)
+        _paint(img, around(x, y, 21 * u), _circle(x, y, 20.5 * u, 3.5 * u), color)
+    elif style == "ring":
+        _paint(img, around(x, y, 60 * u), _circle(x, y, 30 * u), pink, 120, blur=9 * u)
+        _paint(img, around(x, y, 19 * u), _circle(x, y, 19 * u), pink, 31)
+        _paint(img, around(x, y, 23 * u), _circle(x, y, 22 * u, 6 * u), edge)
+        _paint(img, around(x, y, 21 * u), _circle(x, y, 20.5 * u, 3 * u), stops)
+        _paint(img, around(x, y, 7 * u), _circle(x, y, 7 * u), edge)
+        _paint(img, around(x, y, 5 * u), _circle(x, y, 5 * u), stops)
     elif style == "cursor":
-        for rr, al in ((40, 60), (26, 110)):
-            _paint(img, box, _circle(x, y, rr * k, 3 * k), color, al)
-        cur = [(0, 0), (0, 38), (9, 30), (16, 45), (23, 42), (16, 27), (28, 27)]
-        pts = [(x + px * 1.5 * k, y + py * 1.5 * k) for px, py in cur]
-        poly = lambda dx, dy, outline=False: (lambda d, z, ox, oy: d.polygon(
-            [((px + dx - ox) * z, (py + dy - oy) * z) for px, py in pts],
-            **({"outline": 255, "width": max(1, int(2 * k * z))} if outline else {"fill": 255})))
-        _paint(img, box, poly(3 * k, 4 * k), (0, 0, 0), 110, blur=4 * k)
-        _paint(img, box, poly(0, 0), white)
-        _paint(img, box, poly(0, 0, True), (20, 20, 24))
+        if not plain:
+            _paint(img, around(x, y, 32 * u), _circle(x, y, 30.75 * u, 1.5 * u), pink, 77)
+            _paint(img, around(x, y, 18 * u), _circle(x, y, 18 * u), pink, 36)
+            _paint(img, around(x, y, 20 * u), _circle(x, y, 19 * u, 2 * u), pink, 204)
+        cur = [(0, 0), (0, 34), (9, 26), (15, 40), (22, 37), (16, 24), (28, 24)]
+        box = [x - 12 * u, y - 12 * u, x + 44 * u, y + 56 * u]
+        poly = lambda dy, width=0: (lambda d, z, ox, oy: (
+            d.line([((x + qx * u - ox) * z, (y + qy * u + dy - oy) * z) for qx, qy in cur + cur[:2]],
+                   fill=255, width=max(1, int(width * z)), joint="curve") if width else
+            d.polygon([((x + qx * u - ox) * z, (y + qy * u + dy - oy) * z) for qx, qy in cur], fill=255)))
+        # schlicht: der gewohnte weiße Zeiger, mit eigener Farbe in dieser Farbe
+        own = plain and color != hex_to_rgb(DEFAULT_BRAND)
+        _paint(img, box, poly(4 * u), (0, 0, 0), 60 if plain else 100, blur=4 * u)
+        _paint(img, box, poly(0), color if own else white)
+        _paint(img, box, poly(0, 2 * u), edge if own else (23, 22, 43))
     elif style == "number":
-        bx, by = x - 70 * k, y - 62 * k
-        if bx < 34 * k:
-            bx = x + 70 * k
-        if by < 34 * k:
-            by = y + 62 * k
-        box = [min(x, bx) - 50 * k, min(y, by) - 50 * k, max(x, bx) + 50 * k, max(y, by) + 50 * k]
+        bx = x - 42 * u if x - 64 * u >= 0 else x + 42 * u
+        by = y - 42 * u if y - 64 * u >= 0 else y + 42 * u
+        box = [min(x, bx) - 2 * u, min(y, by) - 2 * u, max(x, bx) + 2 * u, max(y, by) + 2 * u]
         _paint(img, box, lambda d, z, ox, oy: d.line([((x - ox) * z, (y - oy) * z), ((bx - ox) * z, (by - oy) * z)],
-                                                     fill=255, width=max(1, int(4 * k * z))), color)
-        _paint(img, box, _circle(x, y, 8 * k), color)
-        _paint(img, box, _circle(bx, by, 30 * k), white)
-        _paint(img, box, _circle(bx, by, 26 * k), color)
-        on = (31, 31, 35) if is_light(color) else white
-        ImageDraw.Draw(img).text((bx, by), str(n), font=_mark_font(28 * k if n < 100 else 20 * k), fill=on,
+                                                     fill=255, width=max(1, int(3 * u * z))), stops)
+        _paint(img, around(x, y, 8 * u), _circle(x, y, 7 * u), edge)
+        _paint(img, around(x, y, 6 * u), _circle(x, y, 5 * u), pink)
+        if not plain:
+            _paint(img, around(bx, by + 5 * u, 36 * u), _circle(bx, by + 5 * u, 19 * u), pink, 130, blur=6 * u)
+        _paint(img, around(bx, by, 21 * u), _circle(bx, by, 20.5 * u), edge)
+        _paint(img, around(bx, by, 18 * u), _circle(bx, by, 17.5 * u), stops)
+        on = (31, 31, 35) if is_light(pink) else white
+        ImageDraw.Draw(img).text((bx, by), str(n), font=_mark_font((18 if n < 100 else 13) * u), fill=on,
                                  anchor="mm")
     return img
 
@@ -1909,7 +2020,9 @@ def render_layers(step, click_style="ring", color=ACCENT_RGB, n=None, zoom=True)
     img = Image.open(io.BytesIO(step["img"])).convert("RGB")
     for r in step.get("redact") or []:
         redact(img, r["box"], r.get("mode", "pixel"))
-    draw_click(img, step.get("click"), step.get("click_style") or click_style, tuple(color), n)
+    own = valid_color(step.get("mark_color"))
+    draw_click(img, step.get("click"), step.get("click_style") or click_style,
+               hex_to_rgb(own) if own else tuple(color), n, bool(step.get("mark_plain")))
     num = 0
     for sh in step.get("shapes") or []:
         t = sh.get("t")
@@ -1933,7 +2046,7 @@ def render_layers(step, click_style="ring", color=ACCENT_RGB, n=None, zoom=True)
 
 def layers_key(step, click_style, color, n):
     return (hashlib.sha1(step["img"]).digest(),
-            json.dumps({k: step.get(k) for k in ("click", "shapes", "redact", "zoom", "click_style")},
+            json.dumps({k: step.get(k) for k in ("click", "shapes", "redact", "zoom", "click_style", "mark_color", "mark_plain")},
                        sort_keys=True), click_style, tuple(color), n)
 
 
@@ -1995,40 +2108,72 @@ def shift_layers(step, dx, dy, w, h):
         lp = dict(lp)
         lp["pt"] = mv(lp["pt"]) if inside(lp["pt"]) else None
         step["loupe"] = {k: v for k, v in lp.items() if v is not None}
+    lp = step.get("loupe")
+    if lp and lp.get("pos"):
+        step["loupe"] = dict(lp, pos=mv(lp["pos"]))
 
 
 
 _DOC_IMG_CACHE = {}
 
 
+def step_loupe(step, style, brand, size, off):
+    """Lupe eines Schritts im (ggf. zugeschnittenen) Bild der Größe size – siehe loupe_geometry."""
+    lp = loupe_params(step, style, brand)
+    if not lp:
+        return None
+    center, zoom, diameter, corner = lp
+    center = (center[0] - off[0], center[1] - off[1])
+    if not (0 <= center[0] < size[0] and 0 <= center[1] < size[1]):
+        return None
+    own = step.get("loupe") or {}
+    pos = own.get("pos")
+    pos = (pos[0] - off[0], pos[1] - off[1]) if pos else None
+    return loupe_geometry(size[0], size[1], center, zoom, diameter, corner, pos, own.get("shape"),
+                          float(own.get("aspect") or 1), float(own.get("beam", LOUPE_BEAM)))
+
+
+def effective_marks(step, brand):
+    """Schritt mit der wirksamen Markenfarbe und -art: eigene Wahl vor der für die ganze Anleitung."""
+    return dict(step, mark_color=step.get("mark_color", brand.get("mark_color", "")),
+                mark_plain=step.get("mark_plain", brand.get("mark_plain", False)))
+
+
+def compose(step, style, brand, n=None):
+    """Fertiges Schrittbild mit Klickmarke, Ebenen und Lupe – für Export und Oberfläche dasselbe.
+    Gibt (Bild, Versatz des Ausschnitts, Lupen-Geometrie oder None) zurück."""
+    cs = brand.get("click_style", "ring")
+    step = effective_marks(step, brand)
+    img, off = render_layers(step, cs, brand["color"], n)
+    geo = step_loupe(step, style, brand, img.size, off)
+    if geo:
+        clean, _ = render_layers(dict(step, click=None), cs, brand["color"], n)
+        color = hex_to_rgb(step["mark_color"]) if valid_color(step["mark_color"]) else brand["color"]
+        img = draw_loupe(img, clean, geo, color)
+    return img, off, geo
+
+
+_DOC_IMG_CACHE = {}
+
+
 def doc_image(step, style, brand, bake_shadow, n=None):
-    """Bild eines Schritts für den Export: mit allen Ebenen (Klick, Markierungen, Schwärzungen,
-    Ausschnitt), mit Lupe (falls aktiv) und ab Modern mit Schatten.
+    """Bild eines Schritts für den Export: wie compose(), ab Modern mit Schatten.
     Gibt (JPEG-Bytes, Breite, Höhe, Schattenrand) zurück. Ergebnisse werden zwischengespeichert,
     damit der Export in mehreren Sprachen/Formaten die Bilder nur einmal berechnet."""
-    lp = loupe_params(step, style, brand)
     cs = brand.get("click_style", "ring")
-    key = (layers_key(step, cs, brand["color"], n), lp, style, bool(bake_shadow))
+    key = (layers_key(effective_marks(step, brand), cs, brand["color"], n), loupe_params(step, style, brand),
+           repr(step.get("loupe")), style, bool(bake_shadow))
     if key not in _DOC_IMG_CACHE:
         if len(_DOC_IMG_CACHE) > 300:
             _DOC_IMG_CACHE.clear()
-        _DOC_IMG_CACHE[key] = _doc_image(step, style, brand, bake_shadow, lp, n)
+        img, _, _ = compose(step, style, brand, n)
+        pad = 0
+        if bake_shadow:
+            img, pad = shadow_card(img, strong=style == "premium")
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=86, optimize=True)
+        _DOC_IMG_CACHE[key] = (buf.getvalue(), img.width, img.height, pad)
     return _DOC_IMG_CACHE[key]
-
-
-def _doc_image(step, style, brand, bake_shadow, lp, n=None):
-    img, off = render_layers(step, brand.get("click_style", "ring"), brand["color"], n)
-    if lp:
-        center, zoom, size, corner = lp
-        center = (center[0] - off[0], center[1] - off[1])
-        if 0 <= center[0] < img.width and 0 <= center[1] < img.height:
-            img = add_loupe(img, center, brand["color"], zoom, size, corner)
-    pad = 0
-    if bake_shadow:
-        img, pad = shadow_card(img, strong=style == "premium")
-    buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=86, optimize=True)
-    return buf.getvalue(), img.width, img.height, pad
 
 
 def cover_image(brand, w=1240, h=1754):
@@ -5971,7 +6116,9 @@ def run_app():
                         c, z, s_, corner = lp
                         c = (c[0] - off[0], c[1] - off[1])
                         if 0 <= c[0] < img.width and 0 <= c[1] < img.height:
-                            img = add_loupe(img, c, brand["color"], z, s_, corner)
+                            lpos = self.loupe.get("pos")
+                            img = add_loupe(img, c, brand["color"], z, s_, corner,
+                                            lpos and (lpos[0] - off[0], lpos[1] - off[1]))
                 self._view, self.off, self._view_key = img, off, key
             return self._view
 

@@ -11,7 +11,7 @@ import time
 import traceback
 
 import stepwise as sw          # zuerst: setzt die DPI-Einstellung, bevor ein Fenster entsteht
-from PIL import Image
+from PIL import Image, ImageDraw
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 
@@ -186,7 +186,7 @@ class Controller:
         with self._lock:
             self.exported, errors = sw.export_guide(
                 sw.free_base(self.folder, name, formats, langs), formats, langs, self.title,
-                self.guide.steps, style, sw.brand_of(self.s), self.guide.doc)
+                self.guide.steps, style, self._brand(), self.guide.doc)
         return {"files": [os.path.basename(p) for p in self.exported], "folder": self.folder,
                 "failed": [f"{sw.FORMAT_LABELS[f]}: {e}" for f, e in errors]}
 
@@ -199,43 +199,158 @@ class Controller:
         if self.exported:
             sw.open_path(os.path.dirname(self.exported[0]))
 
+    # ── Lupe und Klickmarke ──
+    def _brand(self):
+        """Wie in den Einstellungen – nur entsteht keine Lupe erst beim Export („Premium“-Automatik):
+        Exportiert wird, was beim Bearbeiten zu sehen ist."""
+        b = sw.brand_of(self.s)
+        if b["loupe_mode"] != "all":
+            b["loupe_mode"] = "off"
+        return b
+
+    def _adjusted(self, s, change):
+        """Kopie von s mit verschobener Klickmarke bzw. geänderter Lupe. Koordinaten kommen aus dem
+        angezeigten (ggf. zugeschnittenen) Bild."""
+        s = dict(s)
+        img, off = sw.render_layers(dict(s, click=None))
+        if "marker" in change and s.get("click"):
+            old, click = self._marker(s, off), dict(s["click"])
+            if old:
+                x = min(max(float(change["marker"][0]), 0), img.width - 1)
+                y = min(max(float(change["marker"][1]), 0), img.height - 1)
+                dx, dy = round(x - old[0]), round(y - old[1])
+                if click.get("pt"):
+                    click["pt"] = [click["pt"][0] + dx, click["pt"][1] + dy]
+                if click.get("rect"):
+                    l, t, r, b = click["rect"]
+                    click["rect"] = [l + dx, t + dy, r + dx, b + dy]
+                s["click"] = click
+        if "loupe" in change:
+            lp = change["loupe"]
+            if lp is None:
+                s["loupe"] = {"on": False}
+            elif lp == "new":
+                inside = lambda p: p and 0 <= p[0] - off[0] < img.width and 0 <= p[1] - off[1] < img.height
+                pt = next((p for p in (s.get("pt"), (s.get("click") or {}).get("pt")) if inside(p)),
+                          [off[0] + img.width // 2, off[1] + img.height // 2])
+                s["loupe"] = {"on": True, "pt": list(pt)}
+            else:
+                at = lambda x, y: [round(float(x) + off[0]), round(float(y) + off[1])]
+                limit = lambda v, lo, hi: min(hi, max(lo, float(v)))
+                s["loupe"] = {"on": True, "pt": at(lp["px"], lp["py"]), "pos": at(lp["x"], lp["y"]),
+                              "size": 2 * float(lp["r"]) / min(img.size), "zoom": limit(lp["zoom"], 1.5, 4),
+                              "shape": "rect" if lp["shape"] == "rect" else "circle",
+                              "aspect": limit(lp["aspect"], 0.5, 8), "beam": limit(lp["beam"], 0, 0.5)}
+        return s
+
+    def adjust(self, i, change, preview):
+        """preview: nur das Bild liefern, wie es aussähe (während des Ziehens). Sonst übernehmen."""
+        with self._lock:
+            if self.recording or not 0 <= i < len(self.guide.steps):
+                return None if preview else self.view()
+            new = self._adjusted(self.guide.steps[i], change)
+            if preview:
+                return self._frame(new, self._number(i))
+            self.guide.snapshot()
+            self.guide.steps[i].update({k: new[k] for k in ("click", "loupe") if k in new})
+            return self.view()
+
+    def set_mark(self, i, key, value):
+        """Klickmarke (click_style), Farbe (mark_color) oder schlicht (mark_plain) wählen.
+        i = None: für die ganze Anleitung (eigene Wahl einzelner Schritte entfällt)."""
+        valid = {"click_style": lambda v: v in sw.CLICK_STYLES, "mark_plain": lambda v: isinstance(v, bool),
+                 "mark_color": lambda v: v == "" or v == sw.valid_color(v)}
+        with self._lock:
+            if self.recording or key not in valid or not valid[key](value):
+                return self.view()
+            if i is None:
+                self.s[key] = value
+                sw.save_settings(self.s)
+                if any(key in s for s in self.guide.steps):
+                    self.guide.snapshot()
+                    for s in self.guide.steps:
+                        s.pop(key, None)
+            elif 0 <= i < len(self.guide.steps):
+                self.guide.snapshot()
+                self.guide.steps[i][key] = value
+            return self.view()
+
+    def samples(self, color="", plain=False):
+        """Kleines Beispielbild je Klickmarke, gezeichnet wie im Export."""
+        base = Image.new("RGB", (150, 100), (240, 241, 246))
+        ImageDraw.Draw(base).rounded_rectangle([48, 42, 128, 74], 7, fill="white", outline=(205, 208, 218))
+        color = sw.hex_to_rgb(color) if sw.valid_color(color) else self._brand()["color"]
+        click = {"pt": [80, 58], "rect": [48, 42, 128, 74]}
+        return {k: data_url(sw.draw_click(base.copy(), click, k, color, 1, bool(plain)))
+                for k in ("ring", "spotlight", "cursor", "number", "frame", "none")}
+
     # ── Anzeige-Daten ──
-    def _picture(self, s, box=None):
+    def _number(self, i):
+        return sum(1 for s in self.guide.steps[:i + 1] if s["kind"] != "section")
+
+    def _marker(self, s, off):
+        """Anfasser der Klickmarke im angezeigten Bild – oder None."""
+        click = s.get("click") or {}
+        if (s.get("click_style") or self._brand()["click_style"]) == "none":
+            return None
+        r = click.get("rect")
+        p = click.get("pt") or ([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2] if r else None)
+        return [p[0] - off[0], p[1] - off[1]] if p else None
+
+    def _frame(self, s, n, box=None):
+        """Bild eines Schritts samt Lage der ziehbaren Teile – oder None (ohne Bild)."""
         if sw.show_image(s):
-            brand = sw.brand_of(self.s)
-            return data_url(sw.render_layers(s, brand["click_style"], brand["color"])[0], box)
+            img, off, geo = sw.compose(s, self.s["doc_style"], self._brand(), n)
+            return {"src": data_url(img, box), "w": img.width, "h": img.height, "marker": self._marker(s, off),
+                    "loupe": dict(zip(("px", "py", "x", "y", "r", "zoom", "aspect", "shape", "beam"), geo)) if geo else None}
         keys = sw.step_keys(s, self.s["ui_lang"])
-        return data_url(sw.keycaps_image(keys, s.get("count", 1), 64), box) if keys else None
+        if not keys:
+            return None
+        img = sw.keycaps_image(keys, s.get("count", 1), 64)
+        return {"src": data_url(img, box), "w": img.width, "h": img.height, "marker": None, "loupe": None}
 
-    def _picture_key(self, s):
-        brand = sw.brand_of(self.s)
-        return repr((id(s["img"]), sw.layers_key(s, brand["click_style"], brand["color"], None),
-                     sw.show_image(s), tuple(s.get("keys") or ()), s.get("count", 1)))
+    def _picture_key(self, s, n):
+        brand = self._brand()
+        return repr((id(s["img"]), sw.layers_key(sw.effective_marks(s, brand), brand["click_style"], brand["color"], n), s.get("loupe"),
+                     sw.loupe_params(s, self.s["doc_style"], brand), sw.show_image(s),
+                     tuple(s.get("keys") or ()), s.get("count", 1)))
 
-    def _thumb(self, s, key):
+    def _thumb(self, s, n, key):
         if key not in self._pictures:        # das Bild mit ablegen, damit seine id nicht neu vergeben wird
-            self._pictures[key] = (s["img"], self._picture(s, (192, 108)))
+            frame = self._frame(s, n, (192, 108))
+            self._pictures[key] = (s["img"], frame and frame["src"])
         return self._pictures[key][1]
 
-    def _step_view(self, s):
-        key = self._picture_key(s)
-        text = s["title"] if s["kind"] == "section" else sw.describe(s, self.s["ui_lang"])
-        return {"text": text, "thumb": None if s["kind"] == "section" else self._thumb(s, key), "key": key,
-                "section": s["kind"] == "section", "showImage": sw.show_image(s)}
+    def _step_view(self, s, n):
+        section = s["kind"] == "section"
+        key = self._picture_key(s, n)
+        lp = sw.loupe_params(s, self.s["doc_style"], self._brand())
+        own = s.get("loupe") or {}
+        marks = sw.effective_marks(s, self._brand())
+        return {"text": s["title"] if section else sw.describe(s, self.s["ui_lang"]),
+                "thumb": None if section else self._thumb(s, n, key), "key": key, "section": section,
+                "showImage": sw.show_image(s), "clickable": bool(s.get("click")),
+                "ownStyle": s.get("click_style"), "color": marks["mark_color"], "plain": marks["mark_plain"],
+                "loupe": {"zoom": lp[1], "shape": own.get("shape", "circle"),
+                          "beam": own.get("beam", sw.LOUPE_BEAM)} if lp else None}
 
     def view(self):
         with self._lock:
             steps = [] if self.recorder else list(self.guide.steps)
+            n, views = 0, []
+            for s in steps:
+                n += s["kind"] != "section"
+                views.append(self._step_view(s, n))
             return {"recording": self.recording, "title": self.title, "error": self.error,
                     "stopKey": " + ".join(sw.hotkey_parts(self.s["hotkey_stop"], self.s["ui_lang"])),
                     "canUndo": not self.recorder and bool(self.guide.undo_stack),
-                    "steps": [self._step_view(s) for s in steps]}
+                    "markStyle": self.s["click_style"], "steps": views}
 
     def image(self, i):
         with self._lock:
             if not 0 <= i < len(self.guide.steps):
                 return None
-            return self._picture(self.guide.steps[i])
+            return self._frame(self.guide.steps[i], self._number(i))
 
 
 # ── Fenster ──────────────────────────────────────────────────────────────
@@ -274,6 +389,15 @@ class Api:
 
     def undo(self):
         return self._c.undo()
+
+    def adjust(self, i, change, preview):
+        return self._c.adjust(int(i), dict(change), bool(preview))
+
+    def set_mark(self, i, key, value):
+        return self._c.set_mark(None if i is None else int(i), str(key), value)
+
+    def samples(self, color, plain):
+        return self._c.samples(str(color), bool(plain))
 
     def export_options(self):
         return self._c.export_options()
@@ -350,7 +474,8 @@ class Api:
                 sw.log(traceback.format_exc())
 
 
-def main():
+def main(steps=()):
+    """steps: fertige Schritte zum Vorladen (demo.py)."""
     import ctypes
     from ctypes import wintypes
     import webview
@@ -360,6 +485,7 @@ def main():
 
     api = Api(Controller(sw.load_settings()))
     api._c.on_change = api._refresh
+    api._c.guide.steps = list(steps)
     api._main = webview.create_window("Stepwise", os.path.join(WEB, "index.html"), js_api=api,
                                       width=1280, height=800, min_size=(900, 600), confirm_close=True,
                                       localization={"global.quitConfirmation":

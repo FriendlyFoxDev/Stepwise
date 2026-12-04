@@ -6,7 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Lupe frei innerhalb des Bildes platzierbar, Quellpunkt getrennt ziehbar, Größe ziehbar, entfernbar, Zoom als einziger Regler
-- [ ] Startposition der Lupe wird vorgeschlagen
-- [ ] Klickmarke je Dokument und je Schritt wählbar und ziehbar
-- [ ] Exportierte Bilder sehen aus wie in der Oberfläche
+- [x] Lupe frei innerhalb des Bildes platzierbar, Quellpunkt getrennt ziehbar, Größe ziehbar, entfernbar, Zoom als einziger Regler
+- [x] Startposition der Lupe wird vorgeschlagen
+- [x] Klickmarke je Dokument und je Schritt wählbar und ziehbar
+- [x] Exportierte Bilder sehen aus wie in der Oberfläche
+
+2026-12-04: Vom Nutzer getestet und bestätigt. Nachträglich auf Wunsch: Rechteck-Lupe, regelbarer Strahl, schlichte Marken, Farbwahl. Die automatische Premium-Lupe gibt es in der neuen Oberfläche nicht.

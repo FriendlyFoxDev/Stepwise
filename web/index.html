@@ -60,18 +60,35 @@ div.text{outline:0;border:1px solid transparent;white-space:pre-wrap;overflow-wr
 .toolbar{display:flex;gap:12px;flex-wrap:wrap}
 .group{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:5px;background:var(--solid)}
 .group em{font-style:normal;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);padding:0 8px}
-.group button{border-color:transparent;background:transparent;padding:7px 10px}.group button.danger:hover{color:#e11d48;background:#e11d4814}
+.group button{border-color:transparent;background:transparent;padding:7px 10px}.group button.on{background:var(--hover);box-shadow:inset 0 0 0 1px var(--a)}.group input[type=range]{width:96px}
+.group button.danger:hover{color:#e11d48;background:#e11d4814}
 button:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}
 .tip{font-size:12px;color:var(--muted);padding:2px 6px}
 .hidden-img{padding:34px 40px;border:2px dashed var(--line);border-radius:18px;color:var(--muted);text-align:center}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#17162b;color:#fff;border-radius:14px;padding:10px 12px 10px 18px;display:flex;gap:14px;align-items:center;box-shadow:0 12px 30px #0006}
 #toast[hidden]{display:none}#toast button{background:#ffffff1f;border:0;color:#fff}
-.canvas img{max-width:100%;max-height:100%;border-radius:10px;filter:drop-shadow(0 14px 24px #1410302e)}
+.canvas svg{width:100%;height:100%;border-radius:10px;filter:drop-shadow(0 14px 24px #1410302e);user-select:none;touch-action:none}
+.canvas [data-k]{cursor:move;outline:0}.canvas .ring{fill:transparent;stroke:transparent}
+.canvas [data-k]:hover .ring,.canvas [data-k]:focus-visible .ring{stroke:var(--a);stroke-dasharray:6 5}
+.canvas .handle{opacity:0;transition:opacity .18s}.canvas svg:hover .handle,.canvas .handle:focus-visible{opacity:1}
+.canvas [data-k=size]{cursor:nwse-resize}.canvas [data-k=remove]{cursor:pointer}
+label.zoom{display:flex;gap:8px;align-items:center;font-weight:600;font-size:12px;padding:0 8px}input[type=range]{accent-color:var(--a)}
+details.marks{position:relative}details.marks summary{list-style:none;cursor:pointer;font-weight:600;font-size:13px;padding:8px 10px;border-radius:12px}details.marks summary:hover{background:var(--hover)}
+details.marks>div{position:absolute;z-index:5;top:115%;left:0;width:372px;padding:10px;background:var(--solid);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+details.marks .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.group details.marks .grid button{border:2px solid var(--line);padding:6px;display:grid;gap:4px;justify-items:center}
+.group details.marks .grid button.on{border-color:var(--a)}details.marks img{width:100%;border-radius:8px;aspect-ratio:3/2}
+details.marks .line{display:flex;align-items:center;gap:6px;margin-top:10px}details.marks .line .label{width:76px;margin:0}
+.group details.marks .line button{border:1px solid var(--line)}.group details.marks .line button.on{border-color:var(--a)}
+.group details.marks .line button.swatch{width:26px;height:26px;padding:0;border-radius:50%;border:1px solid #8886}.group details.marks .line button.swatch.on{box-shadow:0 0 0 2px var(--solid),0 0 0 4px var(--a)}
+details.marks input[type=color]{width:34px;height:28px;padding:0;border:0;background:none;cursor:pointer}
 </style>
 <div id="app"></div>
 <div id="toast" role="status" hidden><span></span><button onclick="undo()">Rückgängig</button></div>
 <script>
 let data={steps:[]}, view='start', shown='', sel=0, opts=null, result=null, problem='', busy=false;
+let samples={}, markScope='all', pickerOpen=false, drag=null, current=null, previewBusy=false, previewNext=null;
+const COLORS=[['','Standard'],['#1d6fd1','Blau'],['#12a150','Grün'],['#ffc400','Gelb'],['#17162b','Schwarz'],['#ffffff','Weiß']];
+const MARKS={ring:'Leuchtring',spotlight:'Spotlight',cursor:'Mauszeiger',number:'Nummer',frame:'Rahmen',none:'Keine',classic:'Klassisch'};
 // el(): Texte aus der Aufnahme landen nur als textContent im Dokument, nie als HTML
 function el(tag,props={},...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!=null));return e}
 
@@ -153,14 +170,185 @@ function startView(){
 // Großes Bild: aus dem Zwischenspeicher sofort (kein Flackern), sonst nachladen
 async function showPicture(canvas=document.querySelector('.canvas')){
   const s=data.steps[sel], i=sel; if(!canvas||!s)return;
-  const draw=src=>canvas.replaceChildren(src?el('img',{src,alt:s.text,draggable:false})
-    :el('div',{className:'hidden-img'},s.section?'Abschnittsüberschrift – ohne Bild.':'Bild ausgeblendet. In der Anleitung steht nur der Text.'));
+  const draw=frame=>{
+    current=frame?{i,frame}:null;
+    canvas.replaceChildren(frame?picture(i,frame,s.text)
+      :el('div',{className:'hidden-img'},s.section?'Abschnittsüberschrift – ohne Bild.':'Bild ausgeblendet. In der Anleitung steht nur der Text.'));
+  };
   if(s.section)return draw(null);
   if(pictures.has(s.key))return draw(pictures.get(s.key));
-  const src=await pywebview.api.image(i);
+  if(current?.i==i&&s.showImage)draw(current.frame);          // altes Bild stehen lassen, nichts flackert
+  const frame=await pywebview.api.image(i);
   if(data.steps[i]?.key!=s.key)return;
-  pictures.set(s.key,src);
-  if(sel==i)draw(src);
+  pictures.set(s.key,frame);
+  if(sel==i&&canvas.isConnected&&!drag)draw(frame);
+}
+// ── Lupe und Klickmarke im Bild ──
+// Gezeichnet werden beide in Python (wie im Export); hier liegen nur die Anfasser darüber.
+function sv(tag,attrs={},...kids){
+  const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
+  e.append(...kids.filter(k=>k!=null));return e;
+}
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(Math.max(lo,hi),v));
+// halbe Maße der Linse und der Platz für ihren Rand (wie in stepwise.py)
+const half=l=>[l.r*l.aspect,l.r];
+const rim=l=>6*(l.shape=='rect'?Math.max(l.r,60):l.r)/84;
+function handles(i,f){
+  const u=Math.max(f.w,f.h)/800, l=f.loupe;
+  const grip=(k,label,cx,cy,...kids)=>sv('g',{'data-k':k,tabindex:0,role:'button','aria-label':label,transform:`translate(${cx} ${cy})`},sv('title',{},label),...kids);
+  const area=(w,h=w,shape='circle')=>shape=='circle'?sv('circle',{r:h,class:'ring','stroke-width':2*u})
+    :sv('rect',{x:-w,y:-h,width:2*w,height:2*h,rx:Math.min(h*.45,14*u),class:'ring','stroke-width':2*u});
+  const button=(k,label,cx,cy,path)=>{const g=grip(k,label,cx,cy,sv('circle',{r:12*u,fill:path?'#17162b':'#fff',stroke:path?'#fff':'#ff3d77','stroke-width':(path?2:3)*u}),
+    path?sv('path',{d:path,stroke:'#fff','stroke-width':2*u}):null);g.setAttribute('class','handle');return g};
+  const g=sv('g',{class:'handles'});
+  if(f.marker)g.append(grip('mark','Klickmarke ziehen',...f.marker,area(26*u)));
+  if(l){
+    const [w,h]=half(l), x=4*u, [cx,cy]=l.shape=='rect'?[w,h]:[w*.71,h*.71];
+    g.append(grip('point','Vergrößerte Stelle ziehen',l.px,l.py,area(Math.max(w/l.zoom,14*u),Math.max(h/l.zoom,14*u),l.shape)),
+      grip('lupe','Lupe ziehen',l.x,l.y,area(w,h,l.shape)),
+      button('size','Größe der Lupe ziehen',l.x+cx,l.y+cy),
+      button('remove','Lupe entfernen',l.x+cx,l.y-cy,`M${-x} ${-x}L${x} ${x}M${x} ${-x}L${-x} ${x}`));
+  }
+  return g;
+}
+// Teil k an die Stelle (x,y) setzen, immer innerhalb des Bildes
+function place(f,k,x,y){
+  const l=f.loupe;
+  if(k=='mark')f.marker=[clamp(x,0,f.w-1),clamp(y,0,f.h-1)];
+  else{
+    if(k=='point'){l.px=x;l.py=y}
+    if(k=='lupe'){l.x=x;l.y=y}
+    if(k=='size'){
+      if(l.shape=='rect')resize(f,Math.abs(x-l.x),Math.abs(y-l.y));   // Breite und Höhe einzeln
+      else l.r=clamp(Math.hypot(x-l.x,y-l.y),40,Math.min(f.w,f.h)*.31);
+    }
+    fit(f);
+  }
+}
+function resize(f,w,h){
+  const l=f.loupe;
+  l.r=clamp(h,20,Math.min(f.w,f.h)*.31);
+  l.aspect=clamp(w,l.r*.5,Math.min(l.r*8,f.w*.46))/l.r;
+}
+function fit(f){
+  const l=f.loupe, [w,h]=half(l), e=rim(l);
+  l.px=clamp(l.px,w/l.zoom,f.w-w/l.zoom);l.py=clamp(l.py,h/l.zoom,f.h-h/l.zoom);
+  l.x=clamp(l.x,w+e,f.w-w-e);l.y=clamp(l.y,h+e,f.h-h-e);
+}
+// Kreis <-> Rechteck: Rechteck startet flach und breit, passend für eine Textzeile
+function reshape(f,shape){
+  const l=f.loupe, m=Math.min(f.w,f.h);
+  if(l.shape==shape)return;
+  l.shape=shape;
+  if(shape=='rect'){l.r=clamp(l.r*.55,20,m*.31);l.aspect=Math.min(3,f.w*.46/l.r)}
+  else{l.r=clamp(l.r*1.8,40,m*.31);l.aspect=1}
+  fit(f);
+}
+const changeOf=(f,k)=>k=='mark'?{marker:f.marker}:{loupe:f.loupe};
+const origin=(f,k)=>k=='mark'?f.marker:k=='point'?[f.loupe.px,f.loupe.py]:[f.loupe.x,f.loupe.y];
+// Vorschau während des Ziehens: immer nur eine Anfrage unterwegs, die neueste gewinnt
+async function preview(i,change){
+  previewNext={i,change};
+  if(previewBusy)return;
+  previewBusy=true;
+  while(previewNext){
+    const n=previewNext;previewNext=null;
+    const f=await pywebview.api.adjust(n.i,n.change,true);
+    if(f&&current?.i==n.i){
+      document.querySelector('.canvas image')?.setAttribute('href',f.src);
+      current.frame.src=f.src;
+    }
+  }
+  previewBusy=false;
+}
+const commit=(i,change)=>{previewNext=null;return act(()=>pywebview.api.adjust(i,change,false))};
+function picture(i,original,alt){
+  const f=structuredClone(original);
+  const svg=sv('svg',{viewBox:`0 0 ${f.w} ${f.h}`,style:`max-width:${f.w}px;max-height:${f.h}px`,role:'group','aria-label':alt},
+    sv('image',{href:f.src,width:f.w,height:f.h}),handles(i,f));
+  const redraw=()=>svg.querySelector('.handles').replaceWith(handles(i,f));
+  const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  svg.onpointerdown=e=>{
+    const k=e.target.closest('[data-k]')?.dataset.k; if(!k||e.button)return;
+    e.preventDefault();
+    if(k=='remove')return commit(i,{loupe:null});
+    const p=point(e), o=k=='size'?[p.x,p.y]:origin(f,k);
+    drag={k,dx:p.x-o[0],dy:p.y-o[1],moved:false};
+    svg.setPointerCapture(e.pointerId);
+  };
+  svg.onpointermove=e=>{
+    if(!drag)return;
+    const p=point(e);
+    place(f,drag.k,p.x-drag.dx,p.y-drag.dy);drag.moved=true;redraw();
+    current={i,frame:{...f,src:current.frame.src}};
+    preview(i,changeOf(f,drag.k));
+  };
+  svg.onpointerup=svg.onpointercancel=()=>{
+    const d=drag;drag=null;
+    if(d?.moved)commit(i,changeOf(f,d.k));
+  };
+  svg.onkeydown=async e=>{
+    const k=e.target.closest('[data-k]')?.dataset.k; if(!k)return;
+    const move={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if(k=='remove'?!(e.key=='Enter'||e.key=='Delete'):!move&&e.key!='Delete')return;
+    e.preventDefault();e.stopPropagation();
+    if(e.key=='Delete'||k=='remove'){if(k!='mark')await commit(i,{loupe:null});return}
+    const step=Math.max(f.w,f.h)/100;
+    if(k=='size'){
+      const l=f.loupe;
+      if(l.shape=='rect')resize(f,l.r*l.aspect+move[0]*step,l.r+move[1]*step);
+      else l.r=clamp(l.r+(move[0]+move[1])*step,40,Math.min(f.w,f.h)*.31);
+      fit(f);
+    }
+    else{const o=origin(f,k);place(f,k,o[0]+move[0]*step,o[1]+move[1]*step)}
+    await commit(i,changeOf(f,k));
+    document.querySelector(`.canvas [data-k=${k}]`)?.focus();
+  };
+  return svg;
+}
+function markPicker(s,i){
+  const effective=s.ownStyle||data.markStyle;
+  const scope=(value,label)=>el('label',{className:'chip'},
+    el('input',{type:'radio',name:'scope',checked:markScope==value,onchange:()=>{markScope=value}}),el('span',{},label));
+  const set=(key,value)=>act(()=>pywebview.api.set_mark(markScope=='all'?null:i,key,value));
+  // Beispielbilder passend zu Farbe und Art; je Kombination einmal geholt
+  const key=s.color+'|'+s.plain, grid=el('div',{className:'grid'});
+  const fill=()=>grid.replaceChildren(...Object.entries(samples[key]).map(([k,src])=>
+    el('button',{className:k==effective?'on':'',onclick:()=>set('click_style',k)},el('img',{src,alt:''}),MARKS[k])));
+  if(samples[key])fill();
+  else pywebview.api.samples(s.color,s.plain).then(v=>{samples[key]=v;fill()});
+  const pill=(on,label,onclick,title)=>el('button',{className:on?'on':'',ariaPressed:String(on),onclick,title},label);
+  const swatch=([value,name])=>el('button',{className:'swatch'+(s.color==value?' on':''),title:name,ariaLabel:'Farbe '+name,
+    ariaPressed:String(s.color==value),onclick:()=>set('mark_color',value),style:'background:'+(value||'var(--grad)')});
+  const custom=el('input',{type:'color',value:s.color||'#e8505b',title:'Eigene Farbe wählen',ariaLabel:'Eigene Farbe',
+    onchange:e=>set('mark_color',e.target.value)});
+  return el('details',{className:'marks',open:pickerOpen,ontoggle:e=>{pickerOpen=e.target.open}},
+    el('summary',{title:'So wird die geklickte Stelle hervorgehoben. Im Bild lässt sie sich verschieben.'},'Klickmarke: '+(MARKS[effective]||effective)+' ▾'),
+    el('div',{},scope('all','Alle Schritte'),scope('one','Nur dieser Schritt'),
+      grid,
+      el('div',{className:'line'},el('span',{className:'label'},'Aussehen'),
+        pill(!s.plain,'Auffällig',()=>set('mark_plain',false),'Mit Leuchten und Verlauf.'),
+        pill(s.plain,'Schlicht',()=>set('mark_plain',true),'Nur die Form, ohne Leuchten und Wellen.')),
+      el('div',{className:'line'},el('span',{className:'label'},'Farbe'),...COLORS.map(swatch),custom)));
+}
+function loupeTools(s,i){
+  // geänderte Lupe auf Basis des angezeigten Bildes; null, solange es noch lädt
+  const changed=change=>{
+    if(!current?.frame.loupe)return null;
+    const f=structuredClone(current.frame);change(f);fit(f);return {loupe:f.loupe};
+  };
+  const shape=(value,label,tip)=>tool(label,tip,()=>{const c=changed(f=>reshape(f,value));if(c)commit(i,c)},
+    {className:s.loupe.shape==value?'on':'',ariaPressed:String(s.loupe.shape==value)});
+  const slider=(label,tip,key,min,max,step)=>el('label',{className:'zoom',title:tip},label,
+    el('input',{type:'range',min,max,step,value:s.loupe[key],
+      oninput:e=>{const c=changed(f=>f.loupe[key]=+e.target.value);if(c)preview(i,c)},
+      onchange:e=>{const c=changed(f=>f.loupe[key]=+e.target.value);if(c)commit(i,c)}}));
+  return el('div',{className:'group'},el('em',{},'Lupe'),
+    shape('circle','Kreis','Runde Lupe.'),shape('rect','Rechteck','Abgerundetes Viereck, gut für Textzeilen. Breite und Höhe einzeln ziehbar.'),
+    slider('Zoom','Wie stark die Lupe vergrößert.','zoom',1.5,4,.1),
+    slider('Strahl','Wie kräftig der Lichtstrahl ist. Ganz links ist er unsichtbar.','beam',0,.5,.02),
+    tool('Entfernen','Lupe aus diesem Bild nehmen.',()=>commit(i,{loupe:null}),{className:'danger'}));
 }
 function dropPosition(e,i){const r=e.currentTarget.getBoundingClientRect();return e.clientY>r.top+r.height/2?i+1:i}
 const unmark=e=>e.currentTarget.classList.remove('before','after','merge');
@@ -211,7 +399,11 @@ function editView(){
   const toolbar=el('div',{className:'toolbar'},
     s.section?null:el('div',{className:'group'},el('em',{},'Bild'),
       tool(s.showImage?'Ausblenden':'Einblenden','Das Bild erscheint nicht in der Anleitung, der Text bleibt.',
-        ()=>act(()=>pywebview.api.set_show_image(i,!s.showImage)))),
+        ()=>act(()=>pywebview.api.set_show_image(i,!s.showImage))),
+      s.showImage?tool('Lupe',s.loupe?'Dieser Schritt hat schon eine Lupe.':'Vergrößert eine Stelle im Bild.',
+        ()=>commit(i,{loupe:'new'}),{disabled:!!s.loupe}):null,
+      s.showImage&&s.clickable?markPicker(s,i):null),
+    s.showImage&&s.loupe?loupeTools(s,i):null,
     el('div',{className:'group'},el('em',{},'Schritt'),
       s.section?null:tool('Mit vorherigem zusammenführen','Beide Texte werden verbunden, dieses Bild bleibt.',
         ()=>merge(i,i-1),{disabled:!canMerge(i,i-1)}),
@@ -281,6 +473,12 @@ addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key.toLowerCase()=='z'){e.preventDefault();if(data.canUndo)undo()}
   if(e.key=='Delete'&&data.steps.length){e.preventDefault();remove()}
 });
-addEventListener('pywebviewready',refresh);
+// Sind beim Start schon Schritte da (Demo), direkt zum Bearbeiten
+addEventListener('pywebviewready',async()=>{await refresh();if(data.steps.length){view='edit';render()}});
+// Klick daneben schließt die Auswahl
+addEventListener('click',e=>{
+  const d=document.querySelector('details.marks');
+  if(d&&e.target.isConnected&&!d.contains(e.target)){pickerOpen=false;d.open=false}
+});
 </script>
 </html>

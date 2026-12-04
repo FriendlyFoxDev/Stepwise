@@ -41,7 +41,7 @@ class Recording(unittest.TestCase):
         self.assertEqual(len(v["steps"]), 1)
         self.assertTrue(v["steps"][0]["thumb"].startswith("data:image/"))
         self.assertIn("F12", v["stopKey"])
-        self.assertTrue(self.c.image(0).startswith("data:image/"))
+        self.assertTrue(self.c.image(0)["src"].startswith("data:image/"))
         self.assertIsNone(self.c.image(7))
         self.assertTrue(self.changes)
 
@@ -98,6 +98,102 @@ class Editing(unittest.TestCase):
         self.c.delete(0)
         self.c.undo()
         self.assertEqual(self.c.guide.steps, [])
+
+
+class ClickRecorder(FakeRecorder):
+    def start(self):
+        img = sw.encode_jpeg(Image.new("RGB", (800, 500), "white"))
+        self.steps.append(dict(kind="click", x=100, y=100, el=None, win={"kind": "window"}, t=0.0, _t=0.0, img=img,
+                               pt=[100, 100], click={"pt": [100, 100], "rect": [60, 85, 160, 115]},
+                               zoom=[20, 20, 720, 480]))
+
+
+@mock.patch.object(sw, "save_settings", lambda s: None)
+class LoupeAndMarker(unittest.TestCase):
+    def setUp(self):
+        self.c = web.Controller(dict(SETTINGS, auto_clean=False, auto_title=False, doc_style="premium"), ClickRecorder)
+        self.c.start()
+        self.c.listen()
+        self.c.stop()
+
+    def test_no_loupe_unless_added(self):
+        self.assertIsNone(self.c.image(0)["loupe"])            # keine heimliche Premium-Lupe
+
+    def test_add_move_remove_loupe(self):
+        self.c.adjust(0, {"loupe": "new"}, False)
+        geo = self.c.image(0)["loupe"]
+        self.assertEqual((geo["px"], geo["py"]), (80, 80))     # Klickpunkt, um den Ausschnitt verschoben
+        want = dict(geo, x=500, y=300, px=200, py=150, r=90, zoom=3)
+        self.assertEqual(self.c.adjust(0, {"loupe": want}, True)["loupe"], want)
+        self.assertNotIn("pos", self.c.guide.steps[0]["loupe"])           # Vorschau ändert nichts
+        self.c.adjust(0, {"loupe": want}, False)
+        self.assertEqual(self.c.image(0)["loupe"], want)
+        step, brand = self.c.guide.steps[0], self.c._brand()
+        self.assertEqual(sw.step_loupe(step, "modern", brand, (700, 460), (20, 20))[2:4], (500, 300))   # Export
+        self.c.adjust(0, {"loupe": None}, False)
+        self.assertIsNone(self.c.image(0)["loupe"])
+        self.c.undo()
+        self.assertEqual(self.c.image(0)["loupe"], want)
+
+    def test_rectangle_loupe_and_beam(self):
+        self.c.adjust(0, {"loupe": "new"}, False)
+        geo = self.c.image(0)["loupe"]
+        self.assertEqual((geo["shape"], geo["beam"]), ("circle", sw.LOUPE_BEAM))
+        want = dict(geo, shape="rect", aspect=3.0, r=40.0, beam=0.0, x=400, y=300, px=300, py=150)
+        self.c.adjust(0, {"loupe": want}, False)
+        self.assertEqual(self.c.image(0)["loupe"], want)
+        shown = self.c.view()["steps"][0]["loupe"]
+        self.assertEqual((shown["shape"], shown["beam"]), ("rect", 0.0))
+
+    def test_beam_fills_the_whole_source(self):
+        white = Image.new("RGB", (800, 500), "white")
+        for shape in ("circle", "rect"):
+            geo = sw.loupe_geometry(800, 500, (150, 150), pos=(550, 300), shape=shape, aspect=2, beam=0.5)
+            img = sw.draw_loupe(white, white, geo, sw.ACCENT_RGB)
+            half_w = geo[4] * geo[6] / geo[5]
+            for dx in (-0.8, 0.8):                      # auch die der Linse abgewandte Seite ist getönt
+                self.assertNotEqual(img.getpixel((int(150 + dx * half_w), 150)), (255, 255, 255), shape)
+            plain = sw.draw_loupe(white, white, geo[:8] + (0.0,), sw.ACCENT_RGB)
+            self.assertEqual(plain.getpixel((150, 150)), (255, 255, 255), shape)
+
+    def test_move_marker_moves_point_and_frame(self):
+        self.assertEqual(self.c.image(0)["marker"], [80, 80])
+        self.c.adjust(0, {"marker": [180, 130]}, False)
+        self.assertEqual(self.c.guide.steps[0]["click"], {"pt": [200, 150], "rect": [160, 135, 260, 165]})
+        self.c.undo()
+        self.assertEqual(self.c.guide.steps[0]["click"]["pt"], [100, 100])
+
+    def test_marker_style_per_step_and_for_all(self):
+        self.c.set_mark(0, "click_style", "none")
+        self.assertIsNone(self.c.image(0)["marker"])
+        v = self.c.set_mark(None, "click_style", "frame")
+        self.assertEqual((v["markStyle"], v["steps"][0]["ownStyle"]), ("frame", None))
+        self.assertEqual(set(self.c.samples()), {"ring", "spotlight", "cursor", "number", "frame", "none"})
+
+    def test_mark_color_and_plain(self):
+        def pixels():
+            return sw.compose(self.c.guide.steps[0], "modern", self.c._brand(), 1)[0].tobytes()
+
+        fancy = pixels()
+        v = self.c.set_mark(None, "mark_plain", True)
+        self.assertTrue(v["steps"][0]["plain"])
+        plain = pixels()
+        self.assertNotEqual(plain, fancy)
+        v = self.c.set_mark(0, "mark_color", "#12a150")
+        self.assertEqual(v["steps"][0]["color"], "#12a150")
+        self.assertNotEqual(pixels(), plain)
+        self.assertEqual(self.c.set_mark(0, "mark_color", "rot")["steps"][0]["color"], "#12a150")   # Unsinn ignoriert
+        reset = self.c.set_mark(0, "mark_color", "")
+        self.assertNotEqual(reset["steps"][0]["key"], v["steps"][0]["key"])
+
+    def test_every_style_draws_on_any_click(self):
+        img = Image.new("RGB", (300, 200), "white")
+        for style in sw.CLICK_STYLES:
+            for click in ({"pt": [2, 2]}, {"rect": [10, 10, 80, 40]}, {"pt": [150, 100], "end": [290, 190]}):
+                sw.draw_click(img.copy(), click, style, sw.ACCENT_RGB, 3)
+                sw.draw_click(img.copy(), click, style, (255, 255, 255), 3, True)
+        for pt in ((0, 0), (299, 199)):
+            sw.add_loupe(img, pt)
 
 
 @mock.patch.object(sw, "save_settings", lambda s: None)       # echte Einstellungen nicht anfassen
