@@ -4,11 +4,15 @@
 import base64
 import datetime as dt
 import io
+import json
 import os
 import queue
+import shutil
+import sys
 import threading
 import time
 import traceback
+import uuid
 
 import stepwise as sw          # zuerst: setzt die DPI-Einstellung, bevor ein Fenster entsteht
 from PIL import Image, ImageDraw
@@ -33,8 +37,11 @@ def data_url(img, box=None):
 class Controller:
     """Aufnahme und Anzeige-Daten, ohne Fenster. on_change() meldet der Oberfläche Neuigkeiten."""
 
-    def __init__(self, settings, recorder_cls=sw.Recorder, on_change=lambda: None):
+    def __init__(self, settings, recorder_cls=sw.Recorder, on_change=lambda: None, library=None):
         self.s = settings
+        self.library_dir = library or os.path.join(sw.settings_dir(), "guides")
+        self.gid = self.save_error = None    # Ordnername der geöffneten Anleitung in der Bibliothek
+        self._covers = {}
         self.guide = sw.Guide()
         self.title, self.error = "", None
         self.recorder = None
@@ -57,12 +64,130 @@ class Controller:
     def count(self):
         return len(self.guide.steps)
 
+    # ── Bibliothek: ein Ordner je Anleitung, automatisch gespeichert, nie von selbst gelöscht ──
+    def _folder(self, gid):
+        return os.path.join(self.library_dir, gid)
+
+    def _ids(self):
+        try:
+            return os.listdir(self.library_dir)
+        except OSError:
+            return []
+
+    def save(self):
+        with self._lock:
+            g = self.guide
+            if not (self.gid or g.steps):
+                return
+            try:
+                self.gid = self.gid or uuid.uuid4().hex
+                sw.write_folder(self._folder(self.gid), g.steps, self.title, g.doc, g.trash)
+                self.save_error = None
+            except Exception as e:
+                sw.log(traceback.format_exc())
+                self.save_error = f"Die Anleitung konnte nicht gespeichert werden.\n{e}"
+
+    def _show(self, guide, gid, title):
+        """Eine andere Anleitung wird die geöffnete."""
+        self.guide, self.gid, self.title = guide, gid, title
+        self.error = self.save_error = None
+        self.exported, self._pictures = [], {}
+
+    def _cover(self, folder, steps):
+        for s in steps:
+            if s["kind"] != "section" and sw.show_image(s):
+                with open(os.path.join(folder, "images", s["img"]), "rb") as f:
+                    return self._frame(dict(s, img=f.read()), 1, (320, 180))["src"]
+        return None
+
+    def library(self):
+        """Alle gespeicherten Anleitungen, neueste zuerst."""
+        found = []
+        for gid in self._ids():
+            folder = self._folder(gid)
+            try:
+                with open(os.path.join(folder, "project.json"), encoding="utf-8") as f:
+                    meta = json.load(f)
+                key = (gid, meta.get("saved"))
+                if key not in self._covers:
+                    self._covers[key] = self._cover(folder, meta["steps"])
+                found.append({"id": gid, "title": meta.get("title") or "", "saved": meta.get("saved") or 0,
+                              "count": sum(s["kind"] != "section" for s in meta["steps"]),
+                              "thumb": self._covers[key]})
+            except Exception:
+                sw.log(traceback.format_exc())      # unlesbar: nicht anzeigen, aber auch nicht anfassen
+        return sorted(found, key=lambda g: g["saved"], reverse=True)
+
+    def open_guide(self, gid):
+        if gid not in self._ids():               # nur Namen aus der Bibliothek, nie ein Pfad der Seite
+            return self.view()
+        self._join_scan()
+        with self._lock:
+            if self.recording:
+                return self.view()
+            try:
+                project = sw.load_project(self._folder(gid))
+            except Exception:
+                sw.log(traceback.format_exc())
+                self.error = "Diese Anleitung lässt sich nicht öffnen."
+                return self.view()
+            guide = sw.Guide()
+            guide.load(project, saved=True)
+            self._show(guide, gid, project["title"])
+        self._scan_pending()
+        return self.view()
+
+    def delete_guide(self, gid):
+        if gid in self._ids():
+            self._join_scan()                    # sonst legte die Suche den Ordner gleich wieder an
+            with self._lock:
+                if gid == self.gid:
+                    if self.recording:
+                        return self.library()
+                    self._show(sw.Guide(), None, "")
+                try:
+                    shutil.rmtree(self._folder(gid))
+                except OSError:
+                    sw.log(traceback.format_exc())
+        return self.library()
+
+    def import_file(self, path):
+        """.stepwise-Datei öffnen: Sie kommt als Kopie in die Bibliothek, die Datei bleibt unverändert."""
+        try:
+            source = {"path": os.path.normcase(os.path.abspath(path)), "mtime": os.path.getmtime(path)}
+            for gid in self._ids():              # dieselbe Datei schon einmal geöffnet?
+                try:
+                    with open(os.path.join(self._folder(gid), "source.json"), encoding="utf-8") as f:
+                        if json.load(f) == source:
+                            return self.open_guide(gid)
+                except (OSError, ValueError):
+                    pass
+            project = sw.load_project(path)
+        except Exception:
+            sw.log(traceback.format_exc())
+            self.error = f"„{os.path.basename(path)}“ lässt sich nicht öffnen."
+            return self.view()
+        self._join_scan()
+        with self._lock:
+            if self.recording:
+                return self.view()
+            guide = sw.Guide()
+            guide.load(project, saved=True)
+            self._show(guide, None, project["title"])
+            self.save()
+            if self.gid and not self.save_error:
+                with open(os.path.join(self._folder(self.gid), "source.json"), "w", encoding="utf-8") as f:
+                    json.dump(source, f)
+        self._scan_pending()
+        return self.view()
+
+    # ── Aufnahme ──
     def start(self):
+        self._join_scan()
         with self._lock:
             if self.recorder:
                 return False
-            self.guide.discard()
-            self.title, self.error = "", None
+            self._show(sw.Guide(), None, "")     # die bisherige liegt schon in der Bibliothek
             self.q = queue.Queue()
             self.recorder = self._recorder_cls(self.s, self.q, self.guide.steps)
             return True
@@ -87,26 +212,50 @@ class Controller:
             new = self.guide.finish_recording(rec.stop(), 0, None, self.s)
             if self.s.get("auto_title", True) and new:
                 self.title = sw.suggest_title(self.guide.steps, self.s["ui_lang"]) or ""
-        if self.s.get("auto_sensitive", True) and new:
-            self._scan = threading.Thread(target=self.scan_sensitive, args=(new,), daemon=True)
-            self._scan.start()
+            self._mark_unscanned(new)
+            self.save()
+        self._scan_pending()
         return True
+
+    # „unscanned“ wird mitgespeichert: Wird Stepwise vor der Suche beendet, läuft sie beim Öffnen nach.
+    def _mark_unscanned(self, steps):
+        if self.s.get("auto_sensitive", True):
+            for s in list(steps):
+                s["unscanned"] = True
+
+    def _scan_pending(self):
+        pending = [s for s in self.guide.steps if s.get("unscanned")]
+        if pending and self.s.get("auto_sensitive", True):
+            self._scan = threading.Thread(target=self.scan_sensitive, args=(pending,), daemon=True)
+            self._scan.start()
+
+    def _join_scan(self):
+        if self._scan:
+            self._scan.join()
 
     def scan_sensitive(self, steps):
         """Sensible Daten per Windows-Texterkennung suchen und als Verpixelung eintragen."""
-        found = []
+        found, done = [], []
         for s in steps:
             if s["kind"] in ("section", "key") or not s.get("img"):
+                done.append(s)
                 continue
             try:
                 boxes = sw.find_sensitive(sw.ocr_lines(Image.open(io.BytesIO(s["img"])).convert("RGB")))
             except Exception:
                 sw.log(traceback.format_exc())
                 break                                  # Texterkennung nicht verfügbar
+            done.append(s)
             if boxes:
                 found.append((s, boxes))
         with self._lock:
             total = self.guide.add_sensitive(found)
+            images = {id(s.get("img")) for s in done}
+            for steps_ in [self.guide.steps, *self.guide.undo_stack]:
+                for s in steps_:
+                    if id(s.get("img")) in images:
+                        s.pop("unscanned", None)
+            self.save()
         if total:
             self.on_change()
 
@@ -119,6 +268,11 @@ class Controller:
             self.stop()
         elif msg[0] != "count":
             return
+        else:
+            with self._lock:                          # schon während der Aufnahme: Absturz kostet nichts
+                if self.recording:
+                    self._mark_unscanned(self.guide.steps)
+                    self.save()
         self.on_change()
 
     # ── Bearbeiten ──
@@ -127,6 +281,7 @@ class Controller:
         with self._lock:
             if not self.recording and 0 <= i < len(self.guide.steps):
                 change()
+                self.save()
             return self.view()
 
     def set_text(self, i, text, new_undo_point):
@@ -150,8 +305,8 @@ class Controller:
 
     def undo(self):
         with self._lock:
-            if not self.recording:
-                self.guide.undo()
+            if not self.recording and self.guide.undo():
+                self.save()
             return self.view()
 
     # ── Export ──
@@ -173,11 +328,11 @@ class Controller:
         if style not in ("simple", "modern", "premium"):
             style = "modern"
         self.title = title.strip()
+        self.save()
         self.s["formats"] = {f: f in formats for f in sw.FORMATS}
         self.s["export_langs"], self.s["doc_style"] = langs, style
         sw.save_settings(self.s)
-        if self._scan:
-            self._scan.join()                # sonst gingen sensible Daten unverpixelt in die Datei
+        self._join_scan()                    # sonst gingen sensible Daten unverpixelt in die Datei
         try:
             os.makedirs(self.folder, exist_ok=True)
         except OSError as e:
@@ -365,6 +520,7 @@ class Controller:
                     step[k] = new[k]
                 else:
                     step.pop(k, None)            # z. B. „Ganzes Bild“
+            self.save()
             return self.view()
 
     def set_mark(self, i, key, value):
@@ -385,6 +541,7 @@ class Controller:
             elif 0 <= i < len(self.guide.steps):
                 self.guide.snapshot()
                 self.guide.steps[i][key] = value
+            self.save()
             return self.view()
 
     def samples(self, color="", plain=False):
@@ -464,6 +621,7 @@ class Controller:
                 n += s["kind"] != "section"
                 views.append(self._step_view(s, n))
             return {"recording": self.recording, "title": self.title, "error": self.error,
+                    "id": self.gid, "saveError": self.save_error,
                     "stopKey": " + ".join(sw.hotkey_parts(self.s["hotkey_stop"], self.s["ui_lang"])),
                     "canUndo": not self.recorder and bool(self.guide.undo_stack),
                     "markStyle": self.s["click_style"], "steps": views,
@@ -521,6 +679,21 @@ class Api:
 
     def samples(self, color, plain):
         return self._c.samples(str(color), bool(plain))
+
+    def library(self):
+        return self._c.library()
+
+    def open_guide(self, gid):
+        return self._c.open_guide(str(gid))
+
+    def delete_guide(self, gid):
+        return self._c.delete_guide(str(gid))
+
+    def import_dialog(self):
+        import webview
+        picked = self._main.create_file_dialog(webview.FileDialog.OPEN, directory=sw.documents_dir(),
+                                               file_types=("Stepwise Anleitung (*.stepwise)",))
+        return self._c.import_file(picked[0]) if picked else None
 
     def export_options(self):
         return self._c.export_options()
@@ -597,8 +770,9 @@ class Api:
                 sw.log(traceback.format_exc())
 
 
-def main(steps=()):
-    """steps: fertige Schritte zum Vorladen (demo.py)."""
+def main(steps=(), path=None, library=None):
+    """steps: fertige Schritte zum Vorladen, library: eigener Speicherort (beides demo.py).
+    path: .stepwise-Datei, die gleich geöffnet wird (Doppelklick)."""
     import ctypes
     from ctypes import wintypes
     import webview
@@ -606,13 +780,18 @@ def main(steps=()):
     sw.user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     sw.user32.IsWindowVisible.argtypes = [wintypes.HWND]
 
-    api = Api(Controller(sw.load_settings()))
-    api._c.on_change = api._refresh
+    api = Api(Controller(sw.load_settings(), library=library))
     api._c.guide.steps = list(steps)
+    if path:
+        api._c.import_file(path)
+    api._c.on_change = api._refresh
     api._main = webview.create_window("Stepwise", os.path.join(WEB, "index.html"), js_api=api,
-                                      width=1280, height=800, min_size=(900, 600), confirm_close=True,
-                                      localization={"global.quitConfirmation":
-                                                    "Stepwise beenden? Die Aufnahme wird noch nicht gespeichert."})
+                                      width=1280, height=800, min_size=(900, 600))
+
+    def closing():                       # mitten in der Aufnahme geschlossen: abschließen und speichern
+        api._c.stop()                    # kein Rückgabewert, False würde das Schließen verhindern
+
+    api._main.events.closing += closing
     width = 320
     api._overlay = webview.create_window("Stepwise Aufnahme", os.path.join(WEB, "overlay.html"), js_api=api,
                                          width=width, height=60, frameless=True, on_top=True, hidden=True,
@@ -624,7 +803,7 @@ def main(steps=()):
 
 if __name__ == "__main__":
     try:
-        main()
+        main(path=next((a for a in sys.argv[1:] if a.lower().endswith(sw.PROJECT_EXT)), None))
     except Exception:
         sw.log(traceback.format_exc())
         raise

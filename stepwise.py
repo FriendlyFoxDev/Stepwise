@@ -2290,6 +2290,11 @@ def write_recovery(steps, title, doc=None, trash=None):
     if not steps and not trash:
         shutil.rmtree(d, ignore_errors=True)
         return
+    write_folder(d, steps, title, doc, trash)
+
+
+def write_folder(d, steps, title, doc=None, trash=None):
+    """Projekt als Ordner speichern: nur neue Bilder schreiben, alles per Umbenennen (absturzsicher)."""
     imgs = os.path.join(d, "images")
     os.makedirs(imgs, exist_ok=True)
     names = set()
@@ -2300,8 +2305,9 @@ def write_recovery(steps, title, doc=None, trash=None):
             name = _img_name(s["img"])
             p = os.path.join(imgs, name)
             if not os.path.exists(p):
-                with open(p, "wb") as f:
+                with open(p + ".tmp", "wb") as f:
                     f.write(s["img"])
+                os.replace(p + ".tmp", p)
             names.add(name)
             out.append(_step_json(s, name))
         return out

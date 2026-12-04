@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Liste zum Öffnen und einzelnen Löschen, nie automatisches Löschen
-- [ ] Alte .stepwise-Dateien lassen sich öffnen, auch per Doppelklick
-- [ ] Nach einem Absturz geht keine Aufnahme verloren
+- [x] Liste zum Öffnen und einzelnen Löschen, nie automatisches Löschen
+- [x] Alte .stepwise-Dateien lassen sich öffnen, auch per Doppelklick
+- [x] Nach einem Absturz geht keine Aufnahme verloren
+
+2026-12-04: Vom Nutzer getestet und bestätigt. Doppelklick: Die Anwendung nimmt die Datei an, die Verknüpfung kommt mit dem Installer (Ticket 14).

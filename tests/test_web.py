@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ["APPDATA"] = tempfile.mkdtemp()       # Bibliothek und Protokoll der Tests, nicht die echten
 import stepwise as sw  # noqa: E402
 import stepwise_web as web  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -368,6 +369,99 @@ class CropAndShapes(unittest.TestCase):
                             with zipfile.ZipFile(io.BytesIO(data)) as z:
                                 data = b"".join(z.read(n) for n in z.namelist() if n.endswith(".xml"))
                         self.assertIn(word, data, (fmt, style, lang))
+
+
+class Library(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.dir = os.path.join(self.tmp, "guides")
+
+    def controller(self, recorder=FakeRecorder, **settings):
+        return web.Controller(dict(SETTINGS, **settings), recorder, library=self.dir)
+
+    def record(self, c):
+        c.start()
+        c.listen()
+        c.stop()
+        return c.gid
+
+    def test_every_recording_and_edit_is_kept(self):
+        c = self.controller()
+        self.assertEqual(c.library(), [])
+        first = self.record(c)
+        c.set_text(0, "Eigener Text", True)
+        second = self.record(c)
+        self.assertNotEqual(first, second)
+        again = self.controller()                              # Programm neu gestartet
+        self.assertEqual([g["id"] for g in again.library()], [second, first])
+        self.assertTrue(again.library()[0]["thumb"].startswith("data:image/"))
+        v = again.open_guide(first)
+        self.assertEqual((v["id"], v["steps"][0]["text"]), (first, "Eigener Text"))
+        v = again.delete(0)                                    # leere Anleitung bleibt in der Liste
+        self.assertEqual([g["count"] for g in again.library() if g["id"] == first], [0])
+        self.assertEqual(len(again.undo()["steps"]), 1)
+        self.assertEqual(len(self.controller().open_guide(first)["steps"]), 1)
+
+    def test_delete_only_the_chosen_one(self):
+        c = self.controller()
+        first, second = self.record(c), self.record(c)
+        self.assertEqual(len(c.delete_guide("..")), 2)         # nur Namen aus der Bibliothek
+        self.assertEqual([g["id"] for g in c.delete_guide(second)], [first])
+        self.assertEqual((c.view()["id"], c.view()["steps"]), (None, []))   # war geöffnet
+
+    def test_crash_while_recording_loses_nothing(self):
+        c = self.controller(auto_sensitive=True)
+        c.start()
+        c.listen()
+        c.handle(("count", 1))                                 # danach Absturz: kein stop()
+        again = self.controller()
+        (found,) = again.library()
+        self.assertEqual(found["count"], 1)
+        self.assertTrue(again.guide.steps == [] and again.open_guide(found["id"])["steps"])
+        self.assertTrue(again.guide.steps[0]["unscanned"])     # Suche nach sensiblen Daten steht noch aus
+
+    def test_missed_search_for_sensitive_data_runs_on_open(self):
+        c = self.controller(ClickRecorder, auto_sensitive=True)
+        c.start()
+        c.listen()
+        c.handle(("count", 1))
+        gid = c.gid
+        box = [10, 10, 90, 30]
+        with mock.patch.object(sw, "ocr_lines", lambda img: []), \
+                mock.patch.object(sw, "find_sensitive", lambda lines: [box]):
+            again = self.controller(auto_sensitive=True)
+            again.open_guide(gid)
+            again._join_scan()
+        saved = sw.load_project(os.path.join(self.dir, gid))["steps"][0]
+        self.assertEqual([r["box"] for r in saved["redact"]], [box])
+        self.assertNotIn("unscanned", saved)
+
+    def test_old_project_file_is_copied_once(self):
+        img = sw.encode_jpeg(Image.new("RGB", (400, 200), "white"))
+        path = os.path.join(self.tmp, "alt.stepwise")
+        sw.save_project(path, [dict(kind="key", keys=["ctrl", "s"], t=0.0, _t=0.0, img=img)], "Alt")
+        with open(path, "rb") as f:
+            original = f.read()
+        c = self.controller()
+        v = c.import_file(path)
+        self.assertEqual((v["title"], len(v["steps"])), ("Alt", 1))
+        c.set_text(0, "Neu", True)
+        self.assertEqual(c.import_file(path)["steps"][0]["text"], "Neu")    # keine zweite Kopie
+        self.assertEqual(len(c.library()), 1)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), original)
+        with mock.patch.object(sw, "log", lambda m: None):
+            self.assertIn("kaputt.stepwise", c.import_file(os.path.join(self.tmp, "kaputt.stepwise"))["error"])
+
+    def test_failed_save_is_shown(self):
+        c = self.controller()
+        self.record(c)
+        with mock.patch.object(sw, "write_folder", mock.Mock(side_effect=OSError("voll"))), \
+                mock.patch.object(sw, "log", lambda m: None):
+            self.assertIn("voll", c.set_text(0, "x", True)["saveError"])
+        self.assertIsNone(c.set_text(0, "y", True)["saveError"])
 
 
 @mock.patch.object(sw, "save_settings", lambda s: None)       # echte Einstellungen nicht anfassen

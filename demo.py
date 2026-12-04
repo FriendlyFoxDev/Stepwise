@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Stepwise mit fertigen Beispielschritten starten – zum Ausprobieren ohne Aufnahme.   python demo.py"""
+import os
+
 from PIL import Image, ImageDraw, ImageFont
 
 import stepwise_web as web
@@ -72,4 +74,4 @@ def demo_steps():
 
 
 if __name__ == "__main__":
-    web.main(demo_steps())
+    web.main(demo_steps(), library=os.path.join(sw.settings_dir(), "demo-guides"))   # echte Liste bleibt sauber
