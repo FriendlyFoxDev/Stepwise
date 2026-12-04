@@ -210,6 +210,48 @@ def secret_image():
     return img
 
 
+class ClickInLens(unittest.TestCase):
+    def setUp(self):
+        self.c = web.Controller(dict(SETTINGS, auto_clean=False), ClickRecorder)
+        self.c.start()
+        self.c.listen()
+        self.c.stop()
+        self.c.adjust(0, {"loupe": "new"}, False)
+
+    def lens(self):
+        """Bild und die Stelle in der Linse, an der der geklickte Punkt erscheint."""
+        img, off, geo = sw.compose(self.c.guide.steps[0], "modern", self.c._brand(), 1)
+        px, py, x, y, r, zoom = geo[:6]
+        pt = self.c.guide.steps[0]["click"]["pt"]
+        return img, (round(x + (pt[0] - off[0] - px) * zoom), round(y + (pt[1] - off[1] - py) * zoom))
+
+    def white(self, img, at):
+        return min(img.getpixel(at)) > 245
+
+    def test_off_by_default_and_exactly_on_the_click_when_on(self):
+        img, at = self.lens()
+        self.assertTrue(self.white(img, at))                   # weißes Testbild, keine Marke
+        self.assertTrue(self.c.adjust(0, {"loupe_click": True}, False)["steps"][0]["loupe"]["click"])
+        img, at = self.lens()
+        self.assertFalse(self.white(img, at))
+        # Lupe verschieben: Wahl bleibt, die Marke sitzt weiter auf dem Klick
+        frame = self.c.image(0)
+        v = self.c.adjust(0, {"loupe": dict(frame["loupe"], px=frame["loupe"]["px"] + 15, x=500)}, False)
+        self.assertTrue(v["steps"][0]["loupe"]["click"])
+        self.assertFalse(self.white(*self.lens()))
+        self.assertFalse(self.c.adjust(0, {"loupe_click": False}, False)["steps"][0]["loupe"]["click"])
+        self.assertTrue(self.white(*self.lens()))
+
+    def test_export_picture_changes_and_redaction_stays(self):
+        brand = self.c._brand()
+        before = sw.doc_image(self.c.guide.steps[0], "modern", brand, False, 1)[0]
+        self.c.adjust(0, {"redact": {"index": None, "mode": "black", "box": [60, 60, 140, 140]}}, False)
+        self.c.adjust(0, {"loupe_click": True}, False)
+        self.assertNotEqual(sw.doc_image(self.c.guide.steps[0], "modern", brand, False, 1)[0], before)
+        img, at = self.lens()
+        self.assertLess(max(img.getpixel((at[0] + 25, at[1] + 25))), 30)     # in der Linse weiter schwarz
+
+
 class SecretRecorder(FakeRecorder):
     def start(self):
         self.steps.append(dict(kind="click", x=600, y=100, el=None, win={"kind": "window"}, t=0.0, _t=0.0,

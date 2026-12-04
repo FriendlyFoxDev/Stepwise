@@ -580,6 +580,8 @@ function loupeTools(s,i){
     shape('circle','Kreis','Runde Lupe.'),shape('rect','Rechteck','Abgerundetes Viereck, gut für Textzeilen. Breite und Höhe einzeln ziehbar.'),
     slider('Zoom','Wie stark die Lupe vergrößert.','zoom',1.5,4,.1),
     slider('Strahl','Wie kräftig der Lichtstrahl ist. Ganz links ist er unsichtbar.','beam',0,.5,.02),
+    s.clickable&&(s.ownStyle||data.markStyle)!='none'?tool('Klickmarke zeigen','Die Klickmarke auch in der Lupe zeigen: so sieht man, wo genau geklickt wird.',
+      ()=>commit(i,{loupe_click:!s.loupe.click}),{className:s.loupe.click?'on':'',ariaPressed:String(s.loupe.click)}):null,
     tool('Entfernen','Lupe aus diesem Bild nehmen.',()=>commit(i,{loupe:null}),{className:'danger'}));
 }
 function dropPosition(e,i){const r=e.currentTarget.getBoundingClientRect();return e.clientY>r.top+r.height/2?i+1:i}

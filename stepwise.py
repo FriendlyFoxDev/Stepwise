@@ -1785,8 +1785,9 @@ def _hull(points):
     return half(pts) + half(reversed(pts))
 
 
-def draw_loupe(img, clean, geo, color):
-    """Zeichnet die Lupe auf img; vergrößert wird aus clean (Bild ohne Klickmarke)."""
+def draw_loupe(img, clean, geo, color, mark=None):
+    """Zeichnet die Lupe auf img; vergrößert wird aus clean (Bild ohne Klickmarke).
+    mark = Argumente für draw_click (Klick in clean-Koordinaten): Marke auch in der Linse zeigen."""
     img = img.convert("RGB").copy()
     px, py, x, y, r, zoom, aspect, shape, beam = geo
     u, hw = _loupe_unit(r, shape), r * aspect
@@ -1821,6 +1822,11 @@ def draw_loupe(img, clean, geo, color):
     W, H = int(hw * 2), int(r * 2)
     src = clean.convert("RGB").resize((W, H), Image.LANCZOS, box=(max(0, px - sw_), max(0, py - sh_),
                                       min(clean.width, px + sw_), min(clean.height, py + sh_)))
+    if mark:        # Lage mit vergrößert, die Marke selbst so groß und scharf wie im Bild
+        at = lambda qx, qy: [(qx - px + sw_) * W / (2 * sw_), (qy - py + sh_) * H / (2 * sh_)]
+        click = {k: [c for n in range(0, len(v), 2) for c in at(v[n], v[n + 1])]
+                 for k, v in mark["click"].items() if v}
+        src = draw_click(src, **dict(mark, click=click))
     mask = _aa_mask((W, H), "circle") if shape == "circle" else _aa_mask((W, H), "round", rad)
     img.paste(src, (round(x - hw), round(y - r)), mask)
     if shape == "circle":
@@ -1924,15 +1930,20 @@ def _usable_rect(img, rect):
     return None
 
 
-def draw_click(img, click, style, color, n=None, plain=False):
-    """Zeichnet den Klick im gewählten Stil (siehe CLICK_STYLES). plain = ohne Leuchten, Höfe und Verlauf."""
+def _mark_scale(size):
+    return max(0.6, min(2.0, math.sqrt(size[0] * size[1]) / 1200))
+
+
+def draw_click(img, click, style, color, n=None, plain=False, scale=None):
+    """Zeichnet den Klick im gewählten Stil (siehe CLICK_STYLES). plain = ohne Leuchten, Höfe und Verlauf.
+    scale = Markengröße vorgeben (Ausschnitt in der Lupe), der Rahmen ist dann schon geprüft."""
     if not click or style == "none":
         return img
     pt, end = click.get("pt"), click.get("end")
-    rect = _usable_rect(img, click.get("rect"))
+    rect = click.get("rect") if scale else _usable_rect(img, click.get("rect"))
     if style == "classic":
         return annotate(img, pt, rect, end)
-    k = max(0.6, min(2.0, math.sqrt(img.width * img.height) / 1200))
+    k = scale or _mark_scale(img.size)
     white = (255, 255, 255)
     if pt and end:
         draw_arrow(img, tuple(pt), tuple(end), color)
@@ -2156,7 +2167,16 @@ def compose(step, style, brand, n=None):
     if geo:
         clean, _ = render_layers(dict(step, click=None), cs, brand["color"], n)
         color = hex_to_rgb(step["mark_color"]) if valid_color(step["mark_color"]) else brand["color"]
-        img = draw_loupe(img, clean, geo, color)
+        mark = None
+        click = step.get("click")
+        if click and (step.get("loupe") or {}).get("click"):
+            full = Image.open(io.BytesIO(step["img"]))
+            rect = _usable_rect(full, click.get("rect"))
+            move = lambda v: v and [c - off[i % 2] for i, c in enumerate(v)]
+            mark = dict(click={"pt": move(click.get("pt")), "end": move(click.get("end")), "rect": move(rect)},
+                        style=step.get("click_style") or cs, color=color, n=n, plain=bool(step["mark_plain"]),
+                        scale=_mark_scale(full.size))
+        img = draw_loupe(img, clean, geo, color, mark)
     return img, off, geo
 
 

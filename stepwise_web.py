@@ -477,10 +477,17 @@ class Controller:
             else:
                 at = lambda x, y: [round(float(x) + off[0]), round(float(y) + off[1])]
                 limit = lambda v, lo, hi: min(hi, max(lo, float(v)))
-                s["loupe"] = {"on": True, "pt": at(lp["px"], lp["py"]), "pos": at(lp["x"], lp["y"]),
+                keep = {"click": True} if (s.get("loupe") or {}).get("click") else {}
+                s["loupe"] = {**keep, "on": True, "pt": at(lp["px"], lp["py"]), "pos": at(lp["x"], lp["y"]),
                               "size": 2 * float(lp["r"]) / min(img.size), "zoom": limit(lp["zoom"], 1.5, 4),
                               "shape": "rect" if lp["shape"] == "rect" else "circle",
                               "aspect": limit(lp["aspect"], 0.5, 8), "beam": limit(lp["beam"], 0, 0.5)}
+        if "loupe_click" in change:           # Klickmarke auch in der Lupe zeigen
+            own = dict(s.get("loupe") or {})
+            own.pop("click", None)
+            if change["loupe_click"]:
+                own["click"] = True
+            s["loupe"] = own
         return s
 
     def _redacted(self, s, change, size, off):
@@ -610,7 +617,7 @@ class Controller:
                 "shapes": [{"t": x["t"], "text": x.get("text", ""), "label": x.get("label") or {}}
                            for x in s.get("shapes") or []],
                 "ownStyle": s.get("click_style"), "color": marks["mark_color"], "plain": marks["mark_plain"],
-                "loupe": {"zoom": lp[1], "shape": own.get("shape", "circle"),
+                "loupe": {"zoom": lp[1], "shape": own.get("shape", "circle"), "click": bool(own.get("click")),
                           "beam": own.get("beam", sw.LOUPE_BEAM)} if lp else None}
 
     def view(self):
