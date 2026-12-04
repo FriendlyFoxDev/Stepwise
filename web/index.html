@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stepwise</title>
+<style>
+:root{--bg:#f6f5fb;--card:#ffffffd9;--solid:#fff;--text:#17162b;--muted:#716f8a;--line:#1716301a;--hover:#17163008;
+  --a:#ff4d6d;--grad:linear-gradient(135deg,#ff7a59,#ff3d77 55%,#b14cff);--shadow:0 10px 30px -12px #2b206040}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0d17;--card:#1b1a2ad9;--solid:#1f1e30;--text:#f1f0fa;--muted:#9c9ab8;--line:#ffffff17;--hover:#ffffff0d;--shadow:0 14px 40px -14px #000c}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--text);font:14px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  background:radial-gradient(900px 500px at 8% -10%,#ff7a5930,transparent 70%),radial-gradient(900px 600px at 105% 0,#b14cff2e,transparent 70%),var(--bg) fixed}
+header{display:flex;gap:12px;align-items:center;padding:16px 26px}
+.title{margin-right:auto;font-size:18px;font-weight:700;letter-spacing:-.01em}
+.logo{width:34px;height:34px;border-radius:11px;background:var(--grad);box-shadow:0 6px 18px -4px #ff3d7799}
+button{font-family:inherit;font-size:13px;font-weight:600;border:1px solid var(--line);background:var(--solid);color:inherit;border-radius:12px;padding:9px 14px;cursor:pointer;transition:transform .15s,box-shadow .15s}
+button:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+button:focus-visible,.item:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow)}
+.enter{animation:in .35s cubic-bezier(.2,.8,.2,1)}@keyframes in{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.start{max-width:600px;margin:0 auto;padding:6vh 20px;text-align:center}
+h1{font-size:40px;letter-spacing:-.03em;margin:0 0 8px;line-height:1.1}
+h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.muted{color:var(--muted)}
+.rec{display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;margin:36px auto 40px;width:168px;height:168px;border-radius:50%;border:0;background:var(--grad);color:#fff;font-size:15px;position:relative}
+.rec::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #ff3d77;animation:pulse 2.4s ease-out infinite}
+@keyframes pulse{from{opacity:.7}to{transform:scale(1.38);opacity:0}}
+.rec i{width:34px;height:34px;border-radius:50%;background:#fff;box-shadow:0 0 0 7px #ffffff45}
+kbd{font-family:inherit;font-size:12px;font-weight:600;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 8px;background:var(--solid)}
+.error{margin:0 auto 16px;max-width:600px;padding:12px 16px;border-color:#e11d48;white-space:pre-wrap;text-align:left}
+.editor{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;padding:0 26px 24px;height:calc(100vh - 74px)}
+.list{overflow:auto;padding:2px 6px 2px 2px}
+.item{display:grid;grid-template-columns:auto 84px 1fr;gap:10px;align-items:center;padding:10px;margin-bottom:10px;cursor:pointer;border-radius:16px;border:2px solid transparent;transition:transform .15s}
+.item:hover{transform:translateX(3px)}
+.item.on{background:linear-gradient(var(--solid),var(--solid)) padding-box,var(--grad) border-box}
+.item p{margin:0;font-size:12.5px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.thumb{width:84px;height:48px;border-radius:8px;border:1px solid var(--line);object-fit:contain}
+.n{width:26px;height:26px;border-radius:9px;background:var(--hover);display:grid;place-items:center;font-weight:700;font-size:12px}.on .n{background:var(--grad);color:#fff}
+.stage{display:flex;flex-direction:column;gap:12px;padding:18px;min-height:0}
+.text{font-size:20px;font-weight:700;padding:10px 14px;border-radius:14px;background:var(--hover)}
+.canvas{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.export{max-width:620px;margin:0 auto;padding:8px 20px 30px}
+.pane{padding:24px}
+fieldset{border:0;padding:0;margin:0 0 20px}legend,.label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:9px;display:block}
+.chip{display:inline-block;margin:0 6px 6px 0;cursor:pointer;position:relative}.chip input{position:absolute;opacity:0}
+.chip span{display:block;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--solid);font-weight:600;transition:.15s}
+.chip input:checked+span{background:var(--grad);border-color:transparent;color:#fff}.chip input:focus-visible+span{outline:2px solid var(--a);outline-offset:2px}
+input[type=text]{width:100%;font:inherit;color:inherit;background:var(--solid);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+input[type=text]:focus{outline:2px solid var(--a);border-color:transparent}
+.primary{background:var(--grad);border:0;color:#fff;padding:11px 22px}.primary:disabled{opacity:.6;cursor:wait}
+.folder{display:flex;gap:10px;align-items:center;margin-bottom:22px}.folder span{overflow-wrap:anywhere;margin-right:auto}
+.done{text-align:center;padding:36px}
+.check{width:76px;height:76px;margin:0 auto 14px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;font-size:40px;font-weight:800}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.files{list-style:none;padding:0}.files li{margin:6px 0;overflow-wrap:anywhere}
+.item{position:relative}.item.before::after,.item.after::after{content:"";position:absolute;left:8px;right:8px;height:3px;border-radius:3px;background:var(--grad)}
+.item.before::after{top:-8px}.item.after::after{bottom:-8px}
+div.text{outline:0;border:1px solid transparent;white-space:pre-wrap;overflow-wrap:anywhere}div.text:hover{border-color:var(--line)}div.text:focus{border-color:var(--a);box-shadow:0 0 0 4px #ff4d6d29}
+.toolbar{display:flex;gap:12px;flex-wrap:wrap}
+.group{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:5px;background:var(--solid)}
+.group em{font-style:normal;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);padding:0 8px}
+.group button{border-color:transparent;background:transparent;padding:7px 10px}.group button.danger:hover{color:#e11d48;background:#e11d4814}
+button:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}
+.tip{font-size:12px;color:var(--muted);padding:2px 6px}
+.hidden-img{padding:34px 40px;border:2px dashed var(--line);border-radius:18px;color:var(--muted);text-align:center}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#17162b;color:#fff;border-radius:14px;padding:10px 12px 10px 18px;display:flex;gap:14px;align-items:center;box-shadow:0 12px 30px #0006}
+#toast[hidden]{display:none}#toast button{background:#ffffff1f;border:0;color:#fff}
+.canvas img{max-width:100%;max-height:100%;border-radius:10px;filter:drop-shadow(0 14px 24px #1410302e)}
+</style>
+<div id="app"></div>
+<div id="toast" role="status" hidden><span>Schritt gelöscht</span><button onclick="undo()">Rückgängig</button></div>
+<script>
+let data={steps:[]}, view='start', shown='', sel=0, opts=null, result=null, problem='', busy=false;
+// el(): Texte aus der Aufnahme landen nur als textContent im Dokument, nie als HTML
+function el(tag,props={},...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!=null));return e}
+
+// Alle Änderungen laufen nacheinander durch diese Kette, damit sie in der richtigen Reihenfolge ankommen
+let chain=Promise.resolve(), typed=null, typeTimer, undoPointSet=false, dragged=null, toastTimer;
+const pictures=new Map();
+function send(call){
+  chain=chain.then(call).then(v=>{data=v}).catch(e=>alert('Die Änderung hat nicht geklappt.\n'+e));
+  return chain;
+}
+function flush(){
+  clearTimeout(typeTimer);
+  if(!typed)return chain;
+  const {i,text,point}=typed; typed=null;
+  return send(()=>pywebview.api.set_text(i,text,point)).then(patch);
+}
+// Liste und Knöpfe nachziehen, ohne das Textfeld neu aufzubauen (sonst springt der Cursor)
+function patch(){
+  document.querySelectorAll('.item').forEach((item,i)=>{
+    const s=data.steps[i]; if(!s)return;
+    item.querySelector('p').textContent=s.text;
+    const img=item.querySelector('img'); if(img&&s.thumb)img.src=s.thumb;
+  });
+  const u=document.getElementById('undo'); if(u)u.disabled=!data.canUndo;
+}
+async function act(call){await flush();await send(call);render()}
+const hideToast=()=>{document.getElementById('toast').hidden=true};
+function undo(){hideToast();return act(()=>pywebview.api.undo())}
+async function remove(){
+  const i=sel;
+  await act(()=>pywebview.api.delete(i));
+  document.getElementById('toast').hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,6000);
+}
+async function move(from,ins){
+  if(from==null||ins==from||ins==from+1||ins<0||ins>data.steps.length)return;
+  sel=ins>from?ins-1:ins;
+  await act(()=>pywebview.api.move(from,ins));
+  document.querySelectorAll('.item')[sel]?.focus();
+}
+async function refresh(){
+  const was=data.recording;
+  const editing=document.activeElement?.classList.contains('text');
+  await flush();
+  await send(()=>pywebview.api.view());
+  if(was && !data.recording){sel=0;view=data.steps.length?'edit':'start';pictures.clear();hideToast()}
+  if(editing && !was){patch();showPicture()} else render();
+}
+async function record(){
+  if(data.steps.length && !confirm('Die aktuelle Aufnahme ist noch nicht gespeichert. Verwerfen und neu aufnehmen?'))return;
+  await flush();
+  data.recording=true;hideToast();
+  await pywebview.api.start();
+}
+async function pick(i){await flush();sel=i;render()}
+async function go(v){await flush();hideToast();view=v;render()}
+
+function startView(){
+  return el('div',{className:'start'},
+    el('h1',{},'Zeigen statt erklären.',el('br'),el('span',{},'Stepwise schreibt mit.')),
+    el('div',{className:'muted'},'Einmal vormachen, fertig ist die Anleitung.'),
+    el('button',{className:'rec',onclick:record},el('i'),'Aufnahme starten'),
+    el('p',{className:'muted'},'Beenden mit ',el('kbd',{},data.stopKey||'')),
+    data.error?el('div',{className:'card error',role:'alert'},data.error):null,
+    data.steps.length?el('button',{onclick:()=>go('edit')},'Zur letzten Aufnahme ('+data.steps.length+' Schritte)'):null);
+}
+// Großes Bild: aus dem Zwischenspeicher sofort (kein Flackern), sonst nachladen
+async function showPicture(canvas=document.querySelector('.canvas')){
+  const s=data.steps[sel], i=sel; if(!canvas||!s)return;
+  const draw=src=>canvas.replaceChildren(src?el('img',{src,alt:s.text,draggable:false})
+    :el('div',{className:'hidden-img'},s.section?'Abschnittsüberschrift – ohne Bild.':'Bild ausgeblendet. In der Anleitung steht nur der Text.'));
+  if(s.section)return draw(null);
+  if(pictures.has(s.key))return draw(pictures.get(s.key));
+  const src=await pywebview.api.image(i);
+  if(data.steps[i]?.key!=s.key)return;
+  pictures.set(s.key,src);
+  if(sel==i)draw(src);
+}
+function dropPosition(e,i){const r=e.currentTarget.getBoundingClientRect();return e.clientY>r.top+r.height/2?i+1:i}
+const unmark=e=>e.currentTarget.classList.remove('before','after');
+function item(s,i,number){
+  return el('div',{className:'card item'+(i==sel?' on':''),tabIndex:0,draggable:true,
+      title:'Zum Umsortieren ziehen (oder Alt + Pfeiltaste)',
+      onclick:()=>pick(i),
+      onkeydown:e=>{
+        if(e.key=='Enter')pick(i);
+        if(e.altKey&&e.key=='ArrowUp'){e.preventDefault();move(i,i-1)}
+        if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();move(i,i+2)}
+      },
+      ondragstart:e=>{dragged=i;e.dataTransfer.setData('text/plain','');e.dataTransfer.effectAllowed='move'},
+      ondragover:e=>{if(dragged==null)return;e.preventDefault();unmark(e);e.currentTarget.classList.add(dropPosition(e,i)>i?'after':'before')},
+      ondragleave:unmark,
+      ondrop:e=>{e.preventDefault();unmark(e);const ins=dropPosition(e,i),from=dragged;dragged=null;move(from,ins)},
+      ondragend:()=>{dragged=null}},
+    el('span',{className:'n'},s.section?'§':number),
+    s.thumb?el('img',{className:'thumb',src:s.thumb,alt:'',draggable:false}):el('span',{className:'thumb'}),
+    el('p',{},s.text));
+}
+function tool(label,tip,onclick,props={}){return el('button',{onclick,title:tip,...props},label)}
+function editView(){
+  if(!data.steps.length)return el('div',{className:'start muted'},'Keine Schritte mehr. Mit „Rückgängig“ holen Sie sie zurück.');
+  let number=0;
+  const list=el('div',{className:'list'},...data.steps.map((s,i)=>item(s,i,s.section?'':++number)),
+    el('div',{className:'tip'},'Tipp: Schritte lassen sich mit der Maus umsortieren.'));
+  const s=data.steps[sel], i=sel;
+  const text=el('div',{className:'text',contentEditable:'plaintext-only',role:'textbox',ariaLabel:'Text des Schritts',
+    title:'Klicken und tippen. Leer lassen stellt den automatischen Text wieder her.',textContent:s.text,
+    onfocus:()=>{undoPointSet=false},
+    oninput:()=>{
+      // der Rückgängig-Punkt gehört zur ersten Übertragung dieser Bearbeitung
+      typed={i,text:text.innerText,point:typed?typed.point:!undoPointSet};undoPointSet=true;
+      clearTimeout(typeTimer);typeTimer=setTimeout(flush,300);
+      document.getElementById('undo').disabled=false;
+    },
+    onblur:()=>flush().then(()=>{if(text.isConnected&&document.activeElement!=text&&data.steps[i])text.textContent=data.steps[i].text})});
+  const toolbar=el('div',{className:'toolbar'},
+    s.section?null:el('div',{className:'group'},el('em',{},'Bild'),
+      tool(s.showImage?'Ausblenden':'Einblenden','Das Bild erscheint nicht in der Anleitung, der Text bleibt.',
+        ()=>act(()=>pywebview.api.set_show_image(i,!s.showImage)))),
+    el('div',{className:'group'},el('em',{},'Schritt'),
+      tool('Löschen','Entfernt Text und Bild. Rückgängig ist möglich.',remove,{className:'danger'})));
+  const canvas=el('div',{className:'canvas'});
+  showPicture(canvas);
+  return el('div',{className:'editor'},list,el('div',{className:'card stage'},text,toolbar,canvas));
+}
+async function toExport(){
+  await flush();hideToast();
+  opts=await pywebview.api.export_options();result=null;problem='';go('export');
+}
+const chosen=list=>list.filter(o=>o[2]).map(o=>o[0]);
+function chips(legend,list,type){
+  return el('fieldset',{},el('legend',{},legend),...list.map(o=>el('label',{className:'chip'},
+    el('input',{type,name:legend,checked:o[2],onchange:e=>{if(type=='radio')list.forEach(x=>x[2]=false);o[2]=e.target.checked}}),
+    el('span',{},o[1]))));
+}
+async function chooseFolder(){opts.folder=await pywebview.api.choose_folder();render()}
+async function runExport(){
+  busy=true;problem='';render();
+  try{
+    const r=await pywebview.api.export(chosen(opts.formats),chosen(opts.langs),chosen(opts.styles)[0],opts.title);
+    if(r.error)problem=r.error;
+    else if(!r.files.length)problem='Der Export ist fehlgeschlagen. Ihre Schritte sind unverändert.\n'+r.failed.join('\n');
+    else{result=r;data.title=opts.title.trim()}
+  }catch(e){problem='Der Export ist fehlgeschlagen. Ihre Schritte sind unverändert.\n'+e}
+  busy=false;shown='';render();
+}
+function exportView(){
+  const back=el('button',{onclick:()=>go('edit')},'Zurück zum Bearbeiten');
+  if(result)return el('div',{className:'export'},el('div',{className:'card done'},
+    el('div',{className:'check'},'✓'),el('h2',{},'Fertig!'),
+    el('ul',{className:'files'},...result.files.map((f,i)=>el('li',{},f+' ',
+      result.files.length>1?el('button',{onclick:()=>pywebview.api.open_file(i)},'Öffnen'):null))),
+    el('div',{className:'muted'},result.folder),
+    result.failed.length?el('div',{className:'card error',role:'alert'},'Nicht erstellt:\n'+result.failed.join('\n')):null,
+    el('div',{className:'row'},
+      result.files.length==1?el('button',{className:'primary',onclick:()=>pywebview.api.open_file(0)},'Datei öffnen'):null,
+      el('button',{onclick:()=>pywebview.api.open_folder()},'Ordner öffnen'),back)));
+  return el('div',{className:'export'},
+    problem?el('div',{className:'card error',role:'alert'},problem):null,
+    el('div',{className:'card pane'},
+      el('fieldset',{},el('label',{className:'label',htmlFor:'title'},'Titel'),
+        el('input',{type:'text',id:'title',value:opts.title,placeholder:'Titel der Anleitung',oninput:e=>opts.title=e.target.value})),
+      chips('Format',opts.formats,'checkbox'),chips('Sprache',opts.langs,'checkbox'),chips('Stil',opts.styles,'radio'),
+      el('span',{className:'label'},'Speicherort'),
+      el('div',{className:'folder'},el('span',{},opts.folder),el('button',{onclick:chooseFolder},'Ändern')),
+      el('button',{className:'primary',disabled:busy,onclick:runExport},busy?'Wird exportiert …':'Jetzt exportieren')));
+}
+function render(){
+  if(!data.steps.length&&!(view=='edit'&&data.canUndo))view='start';
+  sel=Math.min(sel,Math.max(0,data.steps.length-1));
+  const head=view=='start'?[el('div',{className:'logo'}),el('div',{className:'title'},'Stepwise')]
+    :view=='export'?[el('button',{onclick:()=>go('edit')},'‹ Zurück zum Bearbeiten'),el('div',{className:'title'},'Exportieren')]
+    :[el('button',{onclick:()=>go('start')},'‹ Startseite'),el('div',{className:'title'},data.title||'Neue Anleitung'),
+      el('button',{id:'undo',disabled:!data.canUndo,onclick:undo,title:'Letzte Änderung zurücknehmen (Strg + Z)'},'Rückgängig'),
+      el('button',{className:'primary',disabled:!data.steps.length,onclick:toExport},'Exportieren')];
+  const top=document.querySelector('.list')?.scrollTop||0;
+  document.getElementById('app').replaceChildren(el('header',{},...head),
+    el('main',{className:shown==view?'':'enter'},view=='start'?startView():view=='export'?exportView():editView()));
+  shown=view;
+  const list=document.querySelector('.list'); if(list)list.scrollTop=top;
+}
+addEventListener('keydown',e=>{
+  if(view!='edit'||e.target.isContentEditable||e.target.tagName=='INPUT')return;   // im Textfeld gilt dessen eigenes Strg+Z
+  if(e.ctrlKey&&e.key.toLowerCase()=='z'){e.preventDefault();if(data.canUndo)undo()}
+  if(e.key=='Delete'&&data.steps.length){e.preventDefault();remove()}
+});
+addEventListener('pywebviewready',refresh);
+</script>
+</html>

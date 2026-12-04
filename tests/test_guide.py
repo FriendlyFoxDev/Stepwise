@@ -2,6 +2,9 @@
 import os
 import sys
 import unittest
+from unittest import mock
+
+from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import stepwise as sw  # noqa: E402
@@ -118,17 +121,57 @@ class Editing(unittest.TestCase):
 
     def test_sensitive_boxes_are_added_once_and_only_to_live_steps(self):
         g = guide("a")
-        live, gone = g.steps[0], key("b")
+        live, gone = g.steps[0], dict(key("b"), img=b"anderes Bild")   # jedes Bildschirmfoto ist ein eigenes
         found = [(live, [[0, 0, 1, 1]]), (gone, [[1, 1, 2, 2]])]
         self.assertEqual(g.add_sensitive(found), 1)
         self.assertEqual(g.add_sensitive(found), 0)
         self.assertNotIn("redact", gone)
+
+    def test_undo_cannot_bring_back_unpixelated_data(self):
+        g = guide("a", "b")
+        scanned = g.steps[1]
+        g.delete(1)                                        # gelöscht, während die Suche noch läuft
+        g.add_sensitive([(scanned, [[0, 0, 1, 1]])])
+        g.undo()
+        self.assertEqual(g.steps[1]["redact"][0]["box"], [0, 0, 1, 1])
 
     def test_load(self):
         g = guide("a")
         g.snapshot()
         g.load({"steps": [key("z")], "doc": sw.empty_doc(), "trash": []}, saved=True)
         self.assertEqual((names(g.steps), g.undo_stack, g.saved), (["z"], [], True))
+
+class TextSelection(unittest.TestCase):
+    def record_drag(self, text):
+        r = sw.Recorder.__new__(sw.Recorder)
+        r.s, r.steps, r.grabs = {"capture_mode": "screen"}, [], 0
+
+        def grab(x, y):
+            r.grabs += 1
+            return Image.new("RGB", (400, 200)), (0, 0)
+
+        r._grab, r._add, r._element_at = grab, r.steps.append, lambda x, y: None
+        r._check_dbl = lambda t: None
+        r._flush_key = r._flush_scroll = r._flush_typing = lambda: None
+        with mock.patch.object(sw, "window_at", lambda x, y: {"kind": "window"}):
+            r._handle_mouse(0.0, 50, 100, "left", True, text)
+            r._handle_mouse(0.1, 250, 100, "left", False)
+        return r.steps[0], r.grabs
+
+    def test_text_cursor_means_selection(self):
+        step, grabs = self.record_drag(True)
+        self.assertEqual(sw.describe(step, "de", "formal"), "Markieren Sie den gezeigten Text.")
+        self.assertEqual(grabs, 2)                         # Bild nach dem Markieren
+        self.assertNotIn("end", step["click"])             # kein Pfeil durch den Text
+        for lang in ("de", "en", "ro"):
+            for tone in ("formal", "informal", "protocol"):
+                self.assertTrue(sw.describe(step, lang, tone))
+
+    def test_other_cursor_stays_a_drag(self):
+        step, grabs = self.record_drag(False)
+        self.assertIn("Ziehen Sie", sw.describe(step, "de", "formal"))
+        self.assertEqual(grabs, 1)
+        self.assertIn("end", step["click"])
 
 
 if __name__ == "__main__":

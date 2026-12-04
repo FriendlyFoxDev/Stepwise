@@ -6,7 +6,14 @@
 
 **Status:** ready-for-agent
 
-- [ ] Startansicht mit Aufnahmeknopf und Stopp-Kürzel
-- [ ] Aufnahmeanzeige erscheint und ist in keinem Screenshot zu sehen
-- [ ] Nach dem Stoppen erscheint die Bearbeiten-Ansicht mit den echten Schritten
-- [ ] Aussehen folgt dem abgenommenen Entwurf, hell und dunkel
+- [x] Startansicht mit Aufnahmeknopf und Stopp-Kürzel
+- [x] Aufnahmeanzeige erscheint und ist in keinem Screenshot zu sehen
+- [x] Nach dem Stoppen erscheint die Bearbeiten-Ansicht mit den echten Schritten
+- [x] Aussehen folgt dem abgenommenen Entwurf, hell und dunkel
+
+## Comments
+
+- Start: `.venv\Scripts\python stepwise_web.py` (`stepwise_web.py`, `web/`).
+- Geprüft mit nachgestelltem Rekorder in echten Fenstern. Offen: echte Aufnahme von Hand (Anzeige nicht in Screenshots, echte Schritte, Klick auf Stopp nicht als Schritt, Aussehen).
+- Noch nicht in der neuen Oberfläche: Pause/Notiz (10), Speichern und Wiederherstellung (09), andere Oberflächensprachen als Deutsch (12). Die Kürzel für Pause und Notiz werden geschluckt, ohne etwas zu tun.
+- 2026-12-04: Echte Aufnahme vom Nutzer getestet und bestätigt.

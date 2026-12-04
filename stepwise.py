@@ -656,7 +656,7 @@ DOC = {
         menu_then=", dann {m} gewählt",
         act_click="Linksklick", act_double="Doppelklick", act_right="Rechtsklick", act_middle="Mittelklick",
         on=" auf ", at_pos=" bei Position ({x}, {y})", pos="Position ({x}, {y})",
-        drag="Ziehen von {a} nach {b}",
+        drag="Ziehen von {a} nach {b}", mark="Text markieren",
         type_text="Texteingabe {text}", type_hidden="Texteingabe ({n} Zeichen, ausgeblendet)",
         type_pw="Passworteingabe (ausgeblendet)", into=" in ",
         key="Taste {k} gedrückt", combo="Tastenkombination {k} gedrückt",
@@ -683,7 +683,7 @@ DOC = {
         menu_then=", then chose {m}",
         act_click="Left-click", act_double="Double-click", act_right="Right-click", act_middle="Middle-click",
         on=" on ", at_pos=" at position ({x}, {y})", pos="position ({x}, {y})",
-        drag="Drag from {a} to {b}",
+        drag="Drag from {a} to {b}", mark="Select text",
         type_text="Typed {text}", type_hidden="Typed text ({n} characters, hidden)",
         type_pw="Entered password (hidden)", into=" into ",
         key="Pressed {k}", combo="Pressed key combination {k}",
@@ -710,7 +710,7 @@ DOC = {
         menu_then=", apoi s-a ales {m}",
         act_click="Clic stânga", act_double="Dublu clic", act_right="Clic dreapta", act_middle="Clic de mijloc",
         on=" pe ", at_pos=" la poziția ({x}, {y})", pos="poziția ({x}, {y})",
-        drag="Tragere de la {a} la {b}",
+        drag="Tragere de la {a} la {b}", mark="Selectare text",
         type_text="Text introdus {text}", type_hidden="Text introdus ({n} caractere, ascuns)",
         type_pw="Parolă introdusă (ascunsă)", into=" în ",
         key="Tasta {k} apăsată", combo="Combinația de taste {k} apăsată",
@@ -1232,6 +1232,18 @@ if IS_WIN:
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
     user32.GetAsyncKeyState.restype = ctypes.c_short
+    user32.LoadCursorW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
+    user32.LoadCursorW.restype = ctypes.c_void_p
+
+    class CURSORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD),
+                    ("hCursor", ctypes.c_void_p), ("pt", wintypes.POINT)]
+
+    def text_cursor():
+        """Zeigt die Maus gerade den Textzeiger (I-Balken)?"""
+        ci = CURSORINFO(cbSize=ctypes.sizeof(CURSORINFO))
+        return bool(user32.GetCursorInfo(ctypes.byref(ci))
+                    and ci.hCursor == user32.LoadCursorW(None, 32513))    # IDC_IBEAM
     user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -2240,7 +2252,7 @@ _G_DE = {
         middle="Klicken Sie{loc} mit der mittleren Maustaste auf {t}.",
         middle_none="Klicken Sie{loc} mit der mittleren Maustaste an die markierte Stelle.",
         opens=" Es öffnet sich {w}.",
-        drag="Ziehen Sie {a} auf {b}.",
+        drag="Ziehen Sie {a} auf {b}.", mark="Markieren Sie den gezeigten Text.",
         type="Geben Sie {text} in {f} ein", type_nf="Geben Sie {text} ein",
         type_pw="Geben Sie Ihr Passwort in {f} ein", type_pw_nf="Geben Sie Ihr Passwort ein",
         type_hidden="Geben Sie den gewünschten Text in {f} ein", type_hidden_nf="Geben Sie den gewünschten Text ein",
@@ -2262,7 +2274,7 @@ _G_DE = {
         middle="Klicke{loc} mit der mittleren Maustaste auf {t}.",
         middle_none="Klicke{loc} mit der mittleren Maustaste an die markierte Stelle.",
         opens=" Es öffnet sich {w}.",
-        drag="Zieh {a} auf {b}.",
+        drag="Zieh {a} auf {b}.", mark="Markiere den gezeigten Text.",
         type="Gib {text} in {f} ein", type_nf="Gib {text} ein",
         type_pw="Gib dein Passwort in {f} ein", type_pw_nf="Gib dein Passwort ein",
         type_hidden="Gib den gewünschten Text in {f} ein", type_hidden_nf="Gib den gewünschten Text ein",
@@ -2282,7 +2294,7 @@ _G_EN = dict(
     right_menu="Right-click {t}{loc} and choose {m}.",
     middle="Middle-click {t}{loc}.", middle_none="Middle-click the highlighted spot{loc}.",
     opens=" {w} opens.",
-    drag="Drag {a} to {b}.",
+    drag="Drag {a} to {b}.", mark="Select the text shown.",
     type="Type {text} into {f}", type_nf="Type {text}",
     type_pw="Enter your password in {f}", type_pw_nf="Enter your password",
     type_hidden="Enter the required text in {f}", type_hidden_nf="Enter the required text",
@@ -2304,7 +2316,7 @@ _G_RO = {
         middle="Faceți clic cu butonul din mijloc pe {t}{loc}.",
         middle_none="Faceți clic cu butonul din mijloc pe locul marcat{loc}.",
         opens=" Se deschide {w}.",
-        drag="Trageți {a} pe {b}.",
+        drag="Trageți {a} pe {b}.", mark="Selectați textul indicat.",
         type="Introduceți {text} în {f}", type_nf="Introduceți {text}",
         type_pw="Introduceți parola în {f}", type_pw_nf="Introduceți parola",
         type_hidden="Introduceți textul dorit în {f}", type_hidden_nf="Introduceți textul dorit",
@@ -2324,7 +2336,7 @@ _G_RO = {
         middle="Fă clic cu butonul din mijloc pe {t}{loc}.",
         middle_none="Fă clic cu butonul din mijloc pe locul marcat{loc}.",
         opens=" Se deschide {w}.",
-        drag="Trage {a} pe {b}.",
+        drag="Trage {a} pe {b}.", mark="Selectează textul indicat.",
         type="Introdu {text} în {f}", type_nf="Introdu {text}",
         type_pw="Introdu parola în {f}", type_pw_nf="Introdu parola",
         type_hidden="Introdu textul dorit în {f}", type_hidden_nf="Introdu textul dorit",
@@ -2393,6 +2405,8 @@ def describe_guide(step, lang, tone):
             return G[kind].format(t=t, loc=loc) + opens
         return G[kind + "_none"].format(loc=loc) + opens
     nm = lambda e: q(e["name"], lang) if e and e.get("name") else target_phrase(e, lang)
+    if kind == "drag" and step.get("mark"):
+        return G["mark"]
     if kind == "drag":
         a = nm(step.get("el")) or q("…", lang)
         b = nm(step.get("el2")) or q("…", lang)
@@ -2447,6 +2461,8 @@ def describe(step, lang, tone=None):
         if win:
             return verb + win + opens
         return verb + T["at_pos"].format(x=step["x"], y=step["y"]) + opens
+    if kind == "drag" and step.get("mark"):
+        return T["mark"] + win
     if kind == "drag":
         a = target_phrase(step.get("el"), lang) or T["pos"].format(x=step["x"], y=step["y"])
         b = target_phrase(step.get("el2"), lang) or T["pos"].format(x=step["x2"], y=step["y2"])
@@ -4469,6 +4485,41 @@ EXPORTERS = {"docx": export_docx, "pdf": export_pdf, "html": export_html,
              "pptx": export_pptx, "gif": export_gif, "md": export_md}
 
 
+def file_stem(title, lang):
+    """Titel als Dateiname."""
+    return re.sub(r'[\\/:*?"<>|]+', "_", title or DOC[lang]["title_default"]).strip() or "Stepwise"
+
+
+def export_targets(base, formats, langs):
+    """[(Format, Sprache, Pfad)]; die Sprache steht nur bei mehreren Sprachen im Namen."""
+    return [(f, l, f"{base}_{LANG_SHORT[l]}.{f}" if len(langs) > 1 else f"{base}.{f}")
+            for l in langs for f in formats]
+
+
+def free_base(folder, name, formats, langs):
+    """Basisname im Ordner, bei dem keine vorhandene Datei überschrieben wird."""
+    stem = base = os.path.join(folder, name)
+    n = 2
+    while any(os.path.exists(path) for _, _, path in export_targets(base, formats, langs)):
+        base, n = f"{stem} ({n})", n + 1
+    return base
+
+
+def export_guide(base, formats, langs, title, steps, style, brand, doc):
+    """Schreibt alle Dateien. Gibt (geschriebene Pfade, [(Format, Fehlertext)]) zurück."""
+    done, errors = [], []
+    defaults = {DOC[l]["title_default"] for l in LANGS}
+    for f, lang, target in export_targets(base, formats, langs):
+        doc_title = DOC[lang]["title_default"] if (not title or title in defaults) else title
+        try:
+            EXPORTERS[f](target, steps, doc_title, lang, style, brand, doc)
+            done.append(target)
+        except Exception as e:
+            log(traceback.format_exc())
+            errors.append((f, str(e)))
+    return done, errors
+
+
 # ════════════════════════════════════════════════════════════════════════
 #  Aufnahme
 # ════════════════════════════════════════════════════════════════════════
@@ -4578,7 +4629,7 @@ class Recorder:
     def _on_click(self, x, y, button, pressed):
         if self.paused or not self.running:
             return
-        self.ev_q.put(("mouse", time.time(), int(x), int(y), button.name, pressed))
+        self.ev_q.put(("mouse", time.time(), int(x), int(y), button.name, pressed, pressed and text_cursor()))
 
     def _on_scroll(self, x, y, dx, dy):
         if self.paused or not self.running or not self.s.get("record_scroll", True):
@@ -4756,7 +4807,7 @@ class Recorder:
         return None
 
     # Maus
-    def _handle_mouse(self, t, x, y, button, pressed):
+    def _handle_mouse(self, t, x, y, button, pressed, text=False):
         if pressed:
             self._check_dbl(t)
             self._flush_key()
@@ -4775,7 +4826,7 @@ class Recorder:
             else:
                 region = None
             self._pending = dict(t=t, x=x, y=y, button=button, img=img, off=off, el=el, win=win,
-                                 region=region)
+                                 region=region, text=text)
             return
         p = self._pending
         if not p or p["button"] != button:
@@ -4788,10 +4839,20 @@ class Recorder:
                 region = rect_union(region, self._window_region(window_at(x, y)))
             elif self.mode == "click":
                 region = rect_union(region, click_region(x, y, self._mon_rect(p["img"], p["off"])))
-            img, off = crop_region(p["img"], p["off"], region)
+            mark = p["text"]                  # mit dem Textzeiger gezogen = Text markiert
+            # beim Markieren erst jetzt fotografieren, damit die Markierung im Bild ist
+            full, off = self._grab(p["x"], p["y"]) if mark else (p["img"], p["off"])
+            img, off = crop_region(full, off, region)
             pt = (p["x"] - off[0], p["y"] - off[1])
-            cl = click_layer(img, pt, self._rel_rect(p["el"], off), (x - off[0], y - off[1]))
-            self._add(dict(kind="drag", t=t, _t=t, x=p["x"], y=p["y"], x2=x, y2=y, el=p["el"], el2=el2,
+            end = (x - off[0], y - off[1])
+            if mark:    # Rahmen um die Markierung statt Pfeil quer durch den Text
+                # shortcut: Rahmen aus Anfangs-/Endpunkt; bei mehrzeiligem Markieren ggf. zu schmal
+                box = (min(pt[0], end[0]), min(pt[1], end[1]) - 14, max(pt[0], end[0]), max(pt[1], end[1]) + 14)
+                cl = click_layer(img, rect=box)
+                pt = ((pt[0] + end[0]) // 2, (pt[1] + end[1]) // 2)
+            else:
+                cl = click_layer(img, pt, self._rel_rect(p["el"], off), end)
+            self._add(dict(kind="drag", mark=mark, t=t, _t=t, x=p["x"], y=p["y"], x2=x, y2=y, el=p["el"], el2=el2,
                            win=p["win"], pt=focus_point(img, pt), click=cl, img=encode_jpeg(img)))
             self._last_click = None
             return
@@ -5169,17 +5230,20 @@ class Guide:
         self.steps.insert(pos, dict(kind="section", title=title, t=t, _t=t, img=img))
 
     def add_sensitive(self, results):
-        """[(Schritt, Rahmen)] aus der Texterkennung als entfernbare Verpixelung eintragen; inzwischen
-        gelöschte Schritte werden übergangen. Gibt die Anzahl neuer Verpixelungen zurück."""
+        """[(Schritt, Rahmen)] aus der Texterkennung als entfernbare Verpixelung eintragen – auch in die
+        Rückgängig-Stände, damit „Rückgängig“ nichts wieder lesbar macht. Gelöschte Schritte werden sonst
+        übergangen. Gibt die Anzahl neuer Verpixelungen in der Anleitung zurück."""
         total = 0
         for st, boxes in results:
-            for live in self.steps:
-                if live is st:
-                    have = [r["box"] for r in live.get("redact") or []]
-                    add = [{"box": b, "mode": "pixel", "auto": "sensitive"} for b in boxes if b not in have]
-                    if add:
-                        live["redact"] = list(live.get("redact") or []) + add
-                        total += len(add)
+            for lst in [self.steps, *self.undo_stack]:
+                for other in lst:
+                    if other["img"] is st["img"] and other["kind"] == st["kind"]:   # Kopien teilen das Bild
+                        have = [r["box"] for r in other.get("redact") or []]
+                        add = [{"box": b, "mode": "pixel", "auto": "sensitive"} for b in boxes if b not in have]
+                        if add:
+                            other["redact"] = list(other.get("redact") or []) + add
+                            if lst is self.steps:
+                                total += len(add)
         if total:
             self.saved = False
         return total
@@ -7929,23 +7993,13 @@ def run_app():
             if not langs:
                 return self.ask("Stepwise", T["no_lang"], [(T["b_ok"], True, "primary")])
             title = self.get_title()
-            defaults = {DOC[l]["title_default"] for l in LANGS}
-            safe = re.sub(r'[\\/:*?"<>|]+', "_", title or DOC[self.lang]["title_default"]).strip() or "Stepwise"
-            initial = f"{safe} {dt.datetime.now():%Y-%m-%d %H-%M}"
+            initial = f"{file_stem(title, self.lang)} {dt.datetime.now():%Y-%m-%d %H-%M}"
             path = None
             folder = os.path.expandvars(os.path.expanduser(self.s.get("export_dir") or ""))
             if folder:                                  # Standard-Exportordner: ohne Nachfragen speichern
                 try:
                     os.makedirs(folder, exist_ok=True)
-                    stem = os.path.join(folder, initial)
-                    probe = [f"{stem}_{LANG_SHORT[l]}.{f}" if len(langs) > 1 else f"{stem}.{f}"
-                             for l in langs for f in fmts]
-                    n = 2
-                    while any(os.path.exists(x) for x in probe):
-                        stem2 = f"{stem} ({n})"
-                        probe = [x.replace(stem, stem2, 1) for x in probe]
-                        stem, n = stem2, n + 1
-                    path = stem + "." + fmts[0]
+                    path = free_base(folder, initial, fmts, langs) + "." + fmts[0]
                 except Exception as e:
                     log(f"Exportordner nicht nutzbar: {e}")
                     self.ask(T["error"], T["export_dir_err"].format(p=folder), [(T["b_ok"], True, "primary")])
@@ -7960,19 +8014,11 @@ def run_app():
             base = os.path.splitext(path)[0]
             self.root.configure(cursor="watch")
             self.root.update()
-            brand = brand_of(self.s)
-            done = []
-            for lang in langs:
-                doc_title = DOC[lang]["title_default"] if (not title or title in defaults) else title
-                for f in fmts:
-                    target = f"{base}_{LANG_SHORT[lang]}.{f}" if len(langs) > 1 else f"{base}.{f}"
-                    try:
-                        EXPORTERS[f](target, self.steps, doc_title, lang, self.s["doc_style"], brand, self.doc)
-                        done.append(target)
-                    except Exception as e:
-                        log(traceback.format_exc())
-                        self.ask(T["error"], T["save_error"].format(fmt=FORMAT_LABELS[f], err=e),
-                                 [(T["b_ok"], True, "primary")])
+            done, errors = export_guide(base, fmts, langs, title, self.steps, self.s["doc_style"],
+                                        brand_of(self.s), self.doc)
+            for f, e in errors:
+                self.ask(T["error"], T["save_error"].format(fmt=FORMAT_LABELS[f], err=e),
+                         [(T["b_ok"], True, "primary")])
             self.root.configure(cursor="")
             if done:
                 self.saved = True
