@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Bereiche sind im Bild ziehbar, änderbar und entfernbar
-- [ ] Automatische Treffer sind mit einem Klick entfernbar
-- [ ] Geprüft: In jedem Exportformat ist das Unkenntliche fest ins Bild gerechnet, das Original steckt nicht in der Datei
+- [x] Bereiche sind im Bild ziehbar, änderbar und entfernbar
+- [x] Automatische Treffer sind mit einem Klick entfernbar
+- [x] Geprüft: In jedem Exportformat ist das Unkenntliche fest ins Bild gerechnet, das Original steckt nicht in der Datei
+
+2026-12-04: Vom Nutzer getestet und bestätigt. Export-Prüfung steckt in tests/test_web.py (Redaction).

@@ -199,7 +199,7 @@ class Controller:
         if self.exported:
             sw.open_path(os.path.dirname(self.exported[0]))
 
-    # ── Lupe und Klickmarke ──
+    # ── Lupe, Klickmarke, Schwärzen/Verpixeln ──
     def _brand(self):
         """Wie in den Einstellungen – nur entsteht keine Lupe erst beim Export („Premium“-Automatik):
         Exportiert wird, was beim Bearbeiten zu sehen ist."""
@@ -209,7 +209,7 @@ class Controller:
         return b
 
     def _adjusted(self, s, change):
-        """Kopie von s mit verschobener Klickmarke bzw. geänderter Lupe. Koordinaten kommen aus dem
+        """Kopie von s mit geänderter Klickmarke, Lupe oder Schwärzung. Koordinaten kommen aus dem
         angezeigten (ggf. zugeschnittenen) Bild."""
         s = dict(s)
         img, off = sw.render_layers(dict(s, click=None))
@@ -225,6 +225,8 @@ class Controller:
                     l, t, r, b = click["rect"]
                     click["rect"] = [l + dx, t + dy, r + dx, b + dy]
                 s["click"] = click
+        if "redact" in change:
+            s["redact"] = self._redacted(s, change["redact"], img.size, off)
         if "loupe" in change:
             lp = change["loupe"]
             if lp is None:
@@ -243,6 +245,28 @@ class Controller:
                               "aspect": limit(lp["aspect"], 0.5, 8), "beam": limit(lp["beam"], 0, 0.5)}
         return s
 
+    def _redacted(self, s, change, size, off):
+        """Neue Liste der Bereiche: index None + box = neu, box None = entfernen, sonst ändern."""
+        areas = [dict(r) for r in s.get("redact") or []]
+        k, box = change.get("index"), change.get("box")
+        if k is not None and not 0 <= int(k) < len(areas):
+            return areas
+        if box is None:
+            if k is not None:
+                del areas[int(k)]
+            return areas
+        xs = sorted(min(max(float(v), 0), size[0]) for v in box[0::2])
+        ys = sorted(min(max(float(v), 0), size[1]) for v in box[1::2])
+        if xs[1] - xs[0] < 4 or ys[1] - ys[0] < 4:          # versehentlicher Klick
+            return areas
+        new = {"box": [round(xs[0]) + off[0], round(ys[0]) + off[1], round(xs[1]) + off[0], round(ys[1]) + off[1]],
+               "mode": "black" if change.get("mode") == "black" else "pixel"}
+        if k is None:
+            areas.append(new)
+        else:
+            areas[int(k)].update(new)
+        return areas
+
     def adjust(self, i, change, preview):
         """preview: nur das Bild liefern, wie es aussähe (während des Ziehens). Sonst übernehmen."""
         with self._lock:
@@ -252,7 +276,7 @@ class Controller:
             if preview:
                 return self._frame(new, self._number(i))
             self.guide.snapshot()
-            self.guide.steps[i].update({k: new[k] for k in ("click", "loupe") if k in new})
+            self.guide.steps[i].update({k: new[k] for k in ("click", "loupe", "redact") if k in new})
             return self.view()
 
     def set_mark(self, i, key, value):
@@ -301,13 +325,20 @@ class Controller:
         """Bild eines Schritts samt Lage der ziehbaren Teile – oder None (ohne Bild)."""
         if sw.show_image(s):
             img, off, geo = sw.compose(s, self.s["doc_style"], self._brand(), n)
+            areas = []
+            for k, r in enumerate(s.get("redact") or []):
+                left, top, right, bottom = (v - off[n % 2] for n, v in enumerate(r["box"]))
+                if right > 0 and bottom > 0 and left < img.width and top < img.height:   # im Ausschnitt
+                    areas.append({"index": k, "box": [left, top, right, bottom], "mode": r.get("mode", "pixel"),
+                                  "auto": r.get("auto")})
             return {"src": data_url(img, box), "w": img.width, "h": img.height, "marker": self._marker(s, off),
-                    "loupe": dict(zip(("px", "py", "x", "y", "r", "zoom", "aspect", "shape", "beam"), geo)) if geo else None}
+                    "redact": areas, "loupe": dict(zip(("px", "py", "x", "y", "r", "zoom", "aspect", "shape", "beam"), geo)) if geo else None}
         keys = sw.step_keys(s, self.s["ui_lang"])
         if not keys:
             return None
         img = sw.keycaps_image(keys, s.get("count", 1), 64)
-        return {"src": data_url(img, box), "w": img.width, "h": img.height, "marker": None, "loupe": None}
+        return {"src": data_url(img, box), "w": img.width, "h": img.height, "marker": None, "loupe": None,
+                "redact": []}
 
     def _picture_key(self, s, n):
         brand = self._brand()
@@ -329,7 +360,7 @@ class Controller:
         marks = sw.effective_marks(s, self._brand())
         return {"text": s["title"] if section else sw.describe(s, self.s["ui_lang"]),
                 "thumb": None if section else self._thumb(s, n, key), "key": key, "section": section,
-                "showImage": sw.show_image(s), "clickable": bool(s.get("click")),
+                "showImage": sw.show_image(s), "hasImage": not section, "clickable": bool(s.get("click")),
                 "ownStyle": s.get("click_style"), "color": marks["mark_color"], "plain": marks["mark_plain"],
                 "loupe": {"zoom": lp[1], "shape": own.get("shape", "circle"),
                           "beam": own.get("beam", sw.LOUPE_BEAM)} if lp else None}

@@ -71,7 +71,8 @@ button:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}
 .canvas [data-k]{cursor:move;outline:0}.canvas .ring{fill:transparent;stroke:transparent}
 .canvas [data-k]:hover .ring,.canvas [data-k]:focus-visible .ring{stroke:var(--a);stroke-dasharray:6 5}
 .canvas .handle{opacity:0;transition:opacity .18s}.canvas svg:hover .handle,.canvas .handle:focus-visible{opacity:1}
-.canvas [data-k=size]{cursor:nwse-resize}.canvas [data-k=remove]{cursor:pointer}
+.canvas [data-k=size],.canvas [data-k=boxsize]{cursor:nwse-resize}.canvas [data-k=remove],.canvas [data-k=boxremove]{cursor:pointer}
+.canvas svg.drawing,.canvas svg.drawing [data-k]{cursor:crosshair}
 label.zoom{display:flex;gap:8px;align-items:center;font-weight:600;font-size:12px;padding:0 8px}input[type=range]{accent-color:var(--a)}
 details.marks{position:relative}details.marks summary{list-style:none;cursor:pointer;font-weight:600;font-size:13px;padding:8px 10px;border-radius:12px}details.marks summary:hover{background:var(--hover)}
 details.marks>div{position:absolute;z-index:5;top:115%;left:0;width:372px;padding:10px;background:var(--solid);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
@@ -87,6 +88,7 @@ details.marks input[type=color]{width:34px;height:28px;padding:0;border:0;backgr
 <script>
 let data={steps:[]}, view='start', shown='', sel=0, opts=null, result=null, problem='', busy=false;
 let samples={}, markScope='all', pickerOpen=false, drag=null, current=null, previewBusy=false, previewNext=null;
+let armed=null;                 // 'black' | 'pixel': als Nächstes wird ein Bereich aufgezogen
 const COLORS=[['','Standard'],['#1d6fd1','Blau'],['#12a150','Grün'],['#ffc400','Gelb'],['#17162b','Schwarz'],['#ffffff','Weiß']];
 const MARKS={ring:'Leuchtring',spotlight:'Spotlight',cursor:'Mauszeiger',number:'Nummer',frame:'Rahmen',none:'Keine',classic:'Klassisch'};
 // el(): Texte aus der Aufnahme landen nur als textContent im Dokument, nie als HTML
@@ -155,8 +157,8 @@ async function record(){
   data.recording=true;hideToast();
   await pywebview.api.start();
 }
-async function pick(i){await flush();sel=i;render()}
-async function go(v){await flush();hideToast();view=v;render()}
+async function pick(i){await flush();sel=i;armed=null;render()}
+async function go(v){await flush();hideToast();armed=null;view=v;render()}
 
 function startView(){
   return el('div',{className:'start'},
@@ -201,7 +203,16 @@ function handles(i,f){
     :sv('rect',{x:-w,y:-h,width:2*w,height:2*h,rx:Math.min(h*.45,14*u),class:'ring','stroke-width':2*u});
   const button=(k,label,cx,cy,path)=>{const g=grip(k,label,cx,cy,sv('circle',{r:12*u,fill:path?'#17162b':'#fff',stroke:path?'#fff':'#ff3d77','stroke-width':(path?2:3)*u}),
     path?sv('path',{d:path,stroke:'#fff','stroke-width':2*u}):null);g.setAttribute('class','handle');return g};
-  const g=sv('g',{class:'handles'});
+  const g=sv('g',{class:'handles'}), top=[];
+  f.redact.forEach((r,n)=>{
+    const [x0,y0,x1,y1]=r.box, name=r.mode=='black'?'Schwärzung':'Verpixelung';
+    const label=(r.auto?'Automatisch erkannte ':'')+name+' ziehen';
+    const move=grip('box',label,x0,y0,sv('rect',{width:x1-x0,height:y1-y0,class:'ring','stroke-width':2*u}));
+    const size=button('boxsize','Größe ändern',x1,y1), del=button('boxremove',name+' entfernen',x1,y0,
+      `M${-4*u} ${-4*u}L${4*u} ${4*u}M${4*u} ${-4*u}L${-4*u} ${4*u}`);
+    for(const e of [move,size,del])e.setAttribute('data-n',n);
+    g.append(move);top.push(size,del);
+  });
   if(f.marker)g.append(grip('mark','Klickmarke ziehen',...f.marker,area(26*u)));
   if(l){
     const [w,h]=half(l), x=4*u, [cx,cy]=l.shape=='rect'?[w,h]:[w*.71,h*.71];
@@ -210,6 +221,7 @@ function handles(i,f){
       button('size','Größe der Lupe ziehen',l.x+cx,l.y+cy),
       button('remove','Lupe entfernen',l.x+cx,l.y-cy,`M${-x} ${-x}L${x} ${x}M${x} ${-x}L${-x} ${x}`));
   }
+  g.append(...top);
   return g;
 }
 // Teil k an die Stelle (x,y) setzen, immer innerhalb des Bildes
@@ -245,7 +257,27 @@ function reshape(f,shape){
   else{l.r=clamp(l.r*1.8,40,m*.31);l.aspect=1}
   fit(f);
 }
-const changeOf=(f,k)=>k=='mark'?{marker:f.marker}:{loupe:f.loupe};
+const changeOf=(f,k,n)=>k=='mark'?{marker:f.marker}:k.startsWith('box')?{redact:f.redact[n]}:{loupe:f.loupe};
+// Bereich n verschieben (Ecke oben links nach x,y) oder an der Ecke unten rechts ziehen
+function placeBox(f,k,n,x,y){
+  const [x0,y0,x1,y1]=f.redact[n].box, w=x1-x0, h=y1-y0;
+  if(k=='box'){const left=clamp(x,0,f.w-w), top=clamp(y,0,f.h-h);f.redact[n].box=[left,top,left+w,top+h]}
+  else f.redact[n].box=[x0,y0,clamp(x,x0+6,f.w),clamp(y,y0+6,f.h)];
+}
+async function removeArea(i,f,n){
+  const r=f.redact[n];
+  await commit(i,{redact:{index:r.index,box:null}});
+  toast(r.mode=='black'?'Schwärzung entfernt':'Verpixelung entfernt');
+}
+// Werkzeug an-/ausschalten. Per Tastatur ausgelöst entsteht gleich ein Bereich in der Bildmitte.
+async function arm(e,i,mode){
+  armed=armed==mode?null:mode;
+  if(armed&&e.detail==0&&current){
+    const {w,h}=current.frame;armed=null;
+    return commit(i,{redact:{index:null,mode,box:[w*.4,h*.45,w*.6,h*.55]}});
+  }
+  render();
+}
 const origin=(f,k)=>k=='mark'?f.marker:k=='point'?[f.loupe.px,f.loupe.py]:[f.loupe.x,f.loupe.y];
 // Vorschau während des Ziehens: immer nur eine Anfrage unterwegs, die neueste gewinnt
 async function preview(i,change){
@@ -269,28 +301,56 @@ function picture(i,original,alt){
     sv('image',{href:f.src,width:f.w,height:f.h}),handles(i,f));
   const redraw=()=>svg.querySelector('.handles').replaceWith(handles(i,f));
   const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  if(armed)svg.classList.add('drawing');
+  const inside=p=>[clamp(p.x,0,f.w),clamp(p.y,0,f.h)];
   svg.onpointerdown=e=>{
-    const k=e.target.closest('[data-k]')?.dataset.k; if(!k||e.button)return;
+    if(e.button)return;
+    if(armed){                                    // neuen Bereich aufziehen, auch über anderen Anfassern
+      e.preventDefault();
+      drag={k:'draw',from:inside(point(e)),mode:armed,box:null};
+      return svg.setPointerCapture(e.pointerId);
+    }
+    const target=e.target.closest('[data-k]'), k=target?.dataset.k, n=+target?.dataset.n; if(!k)return;
     e.preventDefault();
     if(k=='remove')return commit(i,{loupe:null});
-    const p=point(e), o=k=='size'?[p.x,p.y]:origin(f,k);
-    drag={k,dx:p.x-o[0],dy:p.y-o[1],moved:false};
+    if(k=='boxremove')return removeArea(i,f,n);
+    const p=point(e), o=k=='size'?[p.x,p.y]:k=='box'?f.redact[n].box:k=='boxsize'?f.redact[n].box.slice(2):origin(f,k);
+    drag={k,n,dx:p.x-o[0],dy:p.y-o[1],moved:false};
     svg.setPointerCapture(e.pointerId);
   };
   svg.onpointermove=e=>{
     if(!drag)return;
     const p=point(e);
-    place(f,drag.k,p.x-drag.dx,p.y-drag.dy);drag.moved=true;redraw();
+    if(drag.k=='draw'){
+      drag.box=[...drag.from,...inside(p)];
+      return preview(i,{redact:{index:null,mode:drag.mode,box:drag.box}});
+    }
+    if(drag.k.startsWith('box'))placeBox(f,drag.k,drag.n,p.x-drag.dx,p.y-drag.dy);
+    else place(f,drag.k,p.x-drag.dx,p.y-drag.dy);
+    drag.moved=true;redraw();
     current={i,frame:{...f,src:current.frame.src}};
-    preview(i,changeOf(f,drag.k));
+    preview(i,changeOf(f,drag.k,drag.n));
   };
   svg.onpointerup=svg.onpointercancel=()=>{
     const d=drag;drag=null;
-    if(d?.moved)commit(i,changeOf(f,d.k));
+    if(d?.k=='draw'){
+      armed=null;
+      return d.box?commit(i,{redact:{index:null,mode:d.mode,box:d.box}}):render();
+    }
+    if(d?.moved)commit(i,changeOf(f,d.k,d.n));
   };
   svg.onkeydown=async e=>{
-    const k=e.target.closest('[data-k]')?.dataset.k; if(!k)return;
+    const target=e.target.closest('[data-k]'), k=target?.dataset.k, n=+target?.dataset.n; if(!k)return;
     const move={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if(k.startsWith('box')){
+      if(!(e.key=='Delete'||(k=='boxremove'?e.key=='Enter':move)))return;
+      e.preventDefault();e.stopPropagation();
+      if(e.key=='Delete'||k=='boxremove')return removeArea(i,f,n);
+      const d=Math.max(f.w,f.h)/100, o=k=='box'?f.redact[n].box:f.redact[n].box.slice(2);
+      placeBox(f,k,n,o[0]+move[0]*d,o[1]+move[1]*d);
+      await commit(i,changeOf(f,k,n));
+      return document.querySelector(`.canvas [data-k=${k}][data-n="${n}"]`)?.focus();
+    }
     if(k=='remove'?!(e.key=='Enter'||e.key=='Delete'):!move&&e.key!='Delete')return;
     e.preventDefault();e.stopPropagation();
     if(e.key=='Delete'||k=='remove'){if(k!='mark')await commit(i,{loupe:null});return}
@@ -402,6 +462,9 @@ function editView(){
         ()=>act(()=>pywebview.api.set_show_image(i,!s.showImage))),
       s.showImage?tool('Lupe',s.loupe?'Dieser Schritt hat schon eine Lupe.':'Vergrößert eine Stelle im Bild.',
         ()=>commit(i,{loupe:'new'}),{disabled:!!s.loupe}):null,
+      ...(s.showImage&&s.hasImage?[['black','Schwärzen','Macht eine Stelle unlesbar (schwarzer Balken). Danach im Bild aufziehen.'],
+        ['pixel','Verpixeln','Macht eine Stelle unlesbar (Mosaik). Danach im Bild aufziehen.']].map(([mode,label,tip])=>
+          tool(label,tip,e=>arm(e,i,mode),{className:armed==mode?'on':'',ariaPressed:String(armed==mode)})):[]),
       s.showImage&&s.clickable?markPicker(s,i):null),
     s.showImage&&s.loupe?loupeTools(s,i):null,
     el('div',{className:'group'},el('em',{},'Schritt'),
@@ -410,7 +473,8 @@ function editView(){
       tool('Löschen','Entfernt Text und Bild. Rückgängig ist möglich.',remove,{className:'danger'})));
   const canvas=el('div',{className:'canvas'});
   showPicture(canvas);
-  return el('div',{className:'editor'},list,el('div',{className:'card stage'},text,toolbar,canvas));
+  const hint=armed?el('div',{className:'tip',role:'status'},'Jetzt im Bild einen Bereich aufziehen. Abbrechen mit Esc.'):null;
+  return el('div',{className:'editor'},list,el('div',{className:'card stage'},text,toolbar,hint,canvas));
 }
 async function toExport(){
   await flush();hideToast();
@@ -470,6 +534,7 @@ function render(){
 }
 addEventListener('keydown',e=>{
   if(view!='edit'||e.target.isContentEditable||e.target.tagName=='INPUT')return;   // im Textfeld gilt dessen eigenes Strg+Z
+  if(e.key=='Escape'&&armed){armed=null;return render()}
   if(e.ctrlKey&&e.key.toLowerCase()=='z'){e.preventDefault();if(data.canUndo)undo()}
   if(e.key=='Delete'&&data.steps.length){e.preventDefault();remove()}
 });

@@ -1,7 +1,11 @@
 """Controller der Web-Oberfläche mit nachgestelltem Rekorder."""
+import base64
+import io
 import os
+import re
 import sys
 import tempfile
+import zipfile
 import unittest
 from unittest import mock
 
@@ -194,6 +198,109 @@ class LoupeAndMarker(unittest.TestCase):
                 sw.draw_click(img.copy(), click, style, (255, 255, 255), 3, True)
         for pt in ((0, 0), (299, 199)):
             sw.add_loupe(img, pt)
+
+
+def secret_image():
+    """Weißes Bild mit rot-blauem Muster als „Geheimnis“: Reines Rot darf nie im Export landen."""
+    img = Image.new("RGB", (800, 500), "white")
+    for x in range(200, 400, 8):
+        for y in range(200, 280, 8):
+            img.paste((255, 0, 0) if (x + y) // 8 % 2 else (0, 0, 255), (x, y, x + 8, y + 8))
+    return img
+
+
+class SecretRecorder(FakeRecorder):
+    def start(self):
+        self.steps.append(dict(kind="click", x=600, y=100, el=None, win={"kind": "window"}, t=0.0, _t=0.0,
+                               img=sw.encode_jpeg(secret_image(), 95), pt=[600, 100], click={"pt": [600, 100]}))
+
+
+def embedded_images(data):
+    """Alle Bilder, die in einer exportierten Datei stecken (auch in Zip, Base64 und PDF)."""
+    if data[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for name in z.namelist():
+                yield from embedded_images(z.read(name))
+        return
+    for m in re.finditer(rb"base64,([A-Za-z0-9+/=]+)", data):
+        yield from embedded_images(base64.b64decode(m.group(1)))
+    for m in re.finditer(rb"\xff\xd8\xff|\x89PNG\r\n|GIF8[79]a", data):
+        try:
+            im = Image.open(io.BytesIO(data[m.start():]))
+            for frame in range(getattr(im, "n_frames", 1)):
+                im.seek(frame)
+                yield im.convert("RGB")
+        except OSError:
+            pass
+
+
+def has_red(img):
+    return any(r > 200 and g < 70 and b < 70 for _, (r, g, b) in img.getcolors(img.width * img.height))
+
+
+@mock.patch.object(sw, "save_settings", lambda s: None)
+class Redaction(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.c = web.Controller(dict(SETTINGS, auto_clean=False, auto_title=False, click_style="none"),
+                                SecretRecorder)
+        self.c.folder = self.tmp.name
+        self.c.start()
+        self.c.listen()
+        self.c.stop()
+
+    def area(self, **change):
+        return self.c.adjust(0, {"redact": change}, False)
+
+    def test_add_change_remove_undo(self):
+        self.area(index=None, mode="black", box=[400, 280, 200, 200])     # rückwärts aufgezogen
+        self.assertEqual(self.c.image(0)["redact"], [{"index": 0, "box": [200, 200, 400, 280], "mode": "black",
+                                                     "auto": None}])
+        self.area(index=0, mode="black", box=[100, 100, 200, 150])
+        self.assertEqual(self.c.guide.steps[0]["redact"][0]["box"], [100, 100, 200, 150])
+        self.area(index=0, box=None)
+        self.assertEqual(self.c.image(0)["redact"], [])
+        self.c.undo()
+        self.assertEqual(len(self.c.image(0)["redact"]), 1)
+        self.area(index=None, mode="pixel", box=[5, 5, 6, 6])             # versehentlicher Klick
+        self.area(index=9, box=None)
+        self.assertEqual(len(self.c.guide.steps[0]["redact"]), 1)
+
+    def test_automatic_hit_is_removable(self):
+        self.c.guide.add_sensitive([(self.c.guide.steps[0], [[200, 200, 400, 280]])])
+        self.assertEqual(self.c.image(0)["redact"][0]["auto"], "sensitive")
+        self.area(index=0, box=None)
+        self.assertEqual(self.c.image(0)["redact"], [])
+
+    def export_all(self):
+        """{Format+Stil: enthält irgendein eingebettetes Bild reines Rot?}"""
+        found = {}
+        for style in ("simple", "modern", "premium"):
+            for fmt in sw.FORMATS:
+                folder = tempfile.mkdtemp(dir=self.tmp.name)
+                self.c.folder = folder
+                self.assertEqual(self.c.export([fmt], ["de"], style, "T")["failed"], [])
+                images = []
+                for root, _, names in os.walk(folder):
+                    for name in names:
+                        with open(os.path.join(root, name), "rb") as f:
+                            data = f.read()
+                        self.assertNotIn(self.c.guide.steps[0]["img"], data, name)    # Original nicht beigelegt
+                        images += list(embedded_images(data))
+                self.assertTrue(images, (fmt, style))
+                found[fmt, style] = any(has_red(i) for i in images)
+        return found
+
+    def test_secret_is_baked_into_every_export(self):
+        self.c.adjust(0, {"loupe": "new"}, False)
+        lupe = self.c.image(0)["loupe"]
+        self.c.adjust(0, {"loupe": dict(lupe, px=300, py=240)}, False)     # Lupe genau über dem Geheimnis
+        self.assertTrue(all(self.export_all().values()))                   # Gegenprobe: Suche findet es
+        for mode in ("black", "pixel"):
+            self.area(index=None, mode=mode, box=[196, 196, 404, 284])
+            self.assertEqual([k for k, red in self.export_all().items() if red], [], mode)
+            self.area(index=0, box=None)
 
 
 @mock.patch.object(sw, "save_settings", lambda s: None)       # echte Einstellungen nicht anfassen
