@@ -88,6 +88,32 @@ class Editing(unittest.TestCase):
         self.assertIsNone(g.move(1, 2))                    # an dieselbe Stelle: nichts zu tun
         self.assertEqual(len(g.undo_stack), 1)
 
+    def test_merge_joins_texts_in_order_and_keeps_chosen_image(self):
+        g = guide("a", "b", "c")
+        g.steps[1]["img"] = b"b"
+        first, second = (sw.describe(s, "de") for s in g.steps[:2])
+        self.assertEqual(g.merge(1, 0, "de"), 0)
+        self.assertEqual((names(g.steps), g.steps[0]["img"]), (["b", "c"], b"b"))
+        text = sw.describe(g.steps[0], "de")
+        self.assertLess(text.index(first.rstrip(".")), text.index(second.rstrip(".")))
+        self.assertIn("Press", sw.describe(g.steps[0], "en"))
+        g.undo()
+        self.assertEqual(names(g.steps), ["a", "b", "c"])
+        self.assertFalse(g.steps[1].get("custom"))
+
+    def test_merge_only_neighbouring_steps(self):
+        g = guide("a", "b", "c")
+        g.add_section(2, "Teil 2")
+        for pair in ((0, 2), (0, 0), (0, -1), (1, 2)):
+            self.assertIsNone(g.merge(*pair, "de"))
+        self.assertEqual(len(g.steps), 4)
+
+    def test_merge_note(self):
+        g = guide("a")
+        g.steps.insert(0, dict(kind="note", note="Vorher prüfen", t=0, img=b"n"))
+        self.assertEqual(g.merge(0, 1, "de"), 0)
+        self.assertTrue(g.steps[0]["note"].startswith("Vorher prüfen. "))
+
     def test_restore_trash(self):
         g = guide("a", "c")
         g.trash = [key("b", _orig=1)]

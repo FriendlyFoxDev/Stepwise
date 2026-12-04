@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Texte stehen in Dokumentreihenfolge hintereinander und sind änderbar
-- [ ] Das Bild des ausgewählten (bzw. gezogenen) Schritts bleibt
-- [ ] „Rückgängig“ stellt beide Schritte wieder her
+- [x] Texte stehen in Dokumentreihenfolge hintereinander und sind änderbar
+- [x] Das Bild des ausgewählten (bzw. gezogenen) Schritts bleibt
+- [x] „Rückgängig“ stellt beide Schritte wieder her
+
+2026-12-04: Vom Nutzer getestet und bestätigt.

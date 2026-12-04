@@ -54,6 +54,8 @@ input[type=text]:focus{outline:2px solid var(--a);border-color:transparent}
 .files{list-style:none;padding:0}.files li{margin:6px 0;overflow-wrap:anywhere}
 .item{position:relative}.item.before::after,.item.after::after{content:"";position:absolute;left:8px;right:8px;height:3px;border-radius:3px;background:var(--grad)}
 .item.before::after{top:-8px}.item.after::after{bottom:-8px}
+.item.merge{outline:3px dashed var(--a);outline-offset:-3px}
+.item.merge::after{content:"Zusammenführen";position:absolute;right:8px;bottom:6px;padding:3px 11px;border-radius:99px;background:var(--grad);color:#fff;font-size:11px;font-weight:700;box-shadow:var(--shadow)}
 div.text{outline:0;border:1px solid transparent;white-space:pre-wrap;overflow-wrap:anywhere}div.text:hover{border-color:var(--line)}div.text:focus{border-color:var(--a);box-shadow:0 0 0 4px #ff4d6d29}
 .toolbar{display:flex;gap:12px;flex-wrap:wrap}
 .group{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:5px;background:var(--solid)}
@@ -67,7 +69,7 @@ button:disabled{opacity:.4;cursor:default;transform:none;box-shadow:none}
 .canvas img{max-width:100%;max-height:100%;border-radius:10px;filter:drop-shadow(0 14px 24px #1410302e)}
 </style>
 <div id="app"></div>
-<div id="toast" role="status" hidden><span>Schritt gelöscht</span><button onclick="undo()">Rückgängig</button></div>
+<div id="toast" role="status" hidden><span></span><button onclick="undo()">Rückgängig</button></div>
 <script>
 let data={steps:[]}, view='start', shown='', sel=0, opts=null, result=null, problem='', busy=false;
 // el(): Texte aus der Aufnahme landen nur als textContent im Dokument, nie als HTML
@@ -98,11 +100,23 @@ function patch(){
 async function act(call){await flush();await send(call);render()}
 const hideToast=()=>{document.getElementById('toast').hidden=true};
 function undo(){hideToast();return act(()=>pywebview.api.undo())}
+function toast(message){
+  const t=document.getElementById('toast');
+  t.querySelector('span').textContent=message;t.hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,6000);
+}
 async function remove(){
   const i=sel;
   await act(()=>pywebview.api.delete(i));
-  document.getElementById('toast').hidden=false;
-  clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,6000);
+  toast('Schritt gelöscht');
+}
+// Nur Nachbarn, keine Abschnitte; Bild und Markierungen von keep bleiben
+const canMerge=(a,b)=>Math.abs(a-b)==1&&[a,b].every(i=>data.steps[i]&&!data.steps[i].section);
+async function merge(keep,other){
+  if(!canMerge(keep,other))return;
+  hideToast();sel=Math.min(keep,other);
+  await act(()=>pywebview.api.merge(keep,other));
+  toast('Schritte zusammengeführt');
 }
 async function move(from,ins){
   if(from==null||ins==from||ins==from+1||ins<0||ins>data.steps.length)return;
@@ -149,10 +163,15 @@ async function showPicture(canvas=document.querySelector('.canvas')){
   if(sel==i)draw(src);
 }
 function dropPosition(e,i){const r=e.currentTarget.getBoundingClientRect();return e.clientY>r.top+r.height/2?i+1:i}
-const unmark=e=>e.currentTarget.classList.remove('before','after');
+const unmark=e=>e.currentTarget.classList.remove('before','after','merge');
+// Mitte eines Nachbarn = zusammenführen, oberer/unterer Rand = umsortieren
+function onMiddle(e,i){
+  const r=e.currentTarget.getBoundingClientRect(),y=(e.clientY-r.top)/r.height;
+  return canMerge(dragged,i)&&y>.25&&y<.75;
+}
 function item(s,i,number){
   return el('div',{className:'card item'+(i==sel?' on':''),tabIndex:0,draggable:true,
-      title:'Zum Umsortieren ziehen (oder Alt + Pfeiltaste)',
+      title:'Ziehen: zwischen Schritte = umsortieren, auf den Nachbarn = zusammenführen',
       onclick:()=>pick(i),
       onkeydown:e=>{
         if(e.key=='Enter')pick(i);
@@ -160,9 +179,13 @@ function item(s,i,number){
         if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();move(i,i+2)}
       },
       ondragstart:e=>{dragged=i;e.dataTransfer.setData('text/plain','');e.dataTransfer.effectAllowed='move'},
-      ondragover:e=>{if(dragged==null)return;e.preventDefault();unmark(e);e.currentTarget.classList.add(dropPosition(e,i)>i?'after':'before')},
+      ondragover:e=>{if(dragged==null)return;e.preventDefault();unmark(e);e.currentTarget.classList.add(onMiddle(e,i)?'merge':dropPosition(e,i)>i?'after':'before')},
       ondragleave:unmark,
-      ondrop:e=>{e.preventDefault();unmark(e);const ins=dropPosition(e,i),from=dragged;dragged=null;move(from,ins)},
+      ondrop:e=>{
+        e.preventDefault();unmark(e);
+        const middle=onMiddle(e,i),ins=dropPosition(e,i),from=dragged;dragged=null;
+        middle?merge(from,i):move(from,ins);
+      },
       ondragend:()=>{dragged=null}},
     el('span',{className:'n'},s.section?'§':number),
     s.thumb?el('img',{className:'thumb',src:s.thumb,alt:'',draggable:false}):el('span',{className:'thumb'}),
@@ -173,7 +196,7 @@ function editView(){
   if(!data.steps.length)return el('div',{className:'start muted'},'Keine Schritte mehr. Mit „Rückgängig“ holen Sie sie zurück.');
   let number=0;
   const list=el('div',{className:'list'},...data.steps.map((s,i)=>item(s,i,s.section?'':++number)),
-    el('div',{className:'tip'},'Tipp: Schritte lassen sich mit der Maus umsortieren.'));
+    el('div',{className:'tip'},'Tipp: Einen Schritt auf seinen Nachbarn ziehen führt beide zusammen. Dazwischen ablegen sortiert um.'));
   const s=data.steps[sel], i=sel;
   const text=el('div',{className:'text',contentEditable:'plaintext-only',role:'textbox',ariaLabel:'Text des Schritts',
     title:'Klicken und tippen. Leer lassen stellt den automatischen Text wieder her.',textContent:s.text,
@@ -190,6 +213,8 @@ function editView(){
       tool(s.showImage?'Ausblenden':'Einblenden','Das Bild erscheint nicht in der Anleitung, der Text bleibt.',
         ()=>act(()=>pywebview.api.set_show_image(i,!s.showImage)))),
     el('div',{className:'group'},el('em',{},'Schritt'),
+      s.section?null:tool('Mit vorherigem zusammenführen','Beide Texte werden verbunden, dieses Bild bleibt.',
+        ()=>merge(i,i-1),{disabled:!canMerge(i,i-1)}),
       tool('Löschen','Entfernt Text und Bild. Rückgängig ist möglich.',remove,{className:'danger'})));
   const canvas=el('div',{className:'canvas'});
   showPicture(canvas);

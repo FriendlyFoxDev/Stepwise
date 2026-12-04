@@ -145,6 +145,9 @@ class Controller:
     def move(self, src, ins):
         return self._edit(src, lambda: self.guide.move(src, max(0, min(ins, len(self.guide.steps)))))
 
+    def merge(self, keep, other):
+        return self._edit(keep, lambda: self.guide.merge(keep, other, self.s["ui_lang"]))
+
     def undo(self):
         with self._lock:
             if not self.recording:
@@ -265,6 +268,9 @@ class Api:
 
     def move(self, src, ins):
         return self._c.move(int(src), int(ins))
+
+    def merge(self, keep, other):
+        return self._c.merge(int(keep), int(other))
 
     def undo(self):
         return self._c.undo()

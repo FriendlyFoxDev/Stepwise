@@ -5175,6 +5175,28 @@ class Guide:
         self.steps.insert(dst, self.steps.pop(src))
         return dst
 
+    def merge(self, keep, other, lang):
+        """Zwei benachbarte Schritte zu einem machen: Texte in Dokumentreihenfolge, Bild und Markierungen
+        von keep. Gibt den neuen Index zurück, None = nicht möglich."""
+        if abs(keep - other) != 1 or not all(0 <= i < len(self.steps) and self.steps[i]["kind"] != "section"
+                                             for i in (keep, other)):
+            return None
+        self.snapshot()
+        at = min(keep, other)
+
+        def joined(lang_):
+            texts = [describe(s, lang_).strip() for s in self.steps[at:at + 2]]
+            return " ".join(t if t.endswith((".", "!", "?", ":", "…")) else t + "." for t in texts if t)
+
+        step = dict(self.steps[keep])
+        if step["kind"] == "note":
+            step["note"] = joined(lang)
+            step.pop("custom", None)
+        else:       # je Sprache festhalten, damit auch jeder Export beide Texte enthält
+            step["custom"] = {l: joined(l) for l in LANGS}
+        self.steps[at:at + 2] = [step]
+        return at
+
     def restore_trash(self, items):
         self.snapshot()
         for t_ in sorted(items, key=lambda x: x.get("_orig", 0)):
