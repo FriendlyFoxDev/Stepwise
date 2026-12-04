@@ -1,0 +1,245 @@
+<!doctype html>
+<!-- PROTOTYP – Wegwerfcode. Gewählte Variante A: Schrittliste links, großes Bild rechts. Nichts wird gespeichert. -->
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYP Stepwise</title>
+<style>
+:root{--bg:#f6f5fb;--card:#ffffffd9;--solid:#fff;--text:#17162b;--muted:#716f8a;--line:#1716301a;--hover:#17163008;
+  --a:#ff4d6d;--grad:linear-gradient(135deg,#ff7a59,#ff3d77 55%,#b14cff);--shadow:0 10px 30px -12px #2b206040}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0d17;--card:#1b1a2ad9;--solid:#1f1e30;--text:#f1f0fa;--muted:#9c9ab8;--line:#ffffff17;--hover:#ffffff0d;--shadow:0 14px 40px -14px #000c}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--text);font:14px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  background:radial-gradient(900px 500px at 8% -10%,#ff7a5930,transparent 70%),radial-gradient(900px 600px at 105% 0,#b14cff2e,transparent 70%),var(--bg) fixed}
+header{display:flex;gap:12px;align-items:center;padding:16px 26px}
+.title{margin-right:auto;font-size:18px;font-weight:700;letter-spacing:-.01em}
+.title small{display:block;font-size:12px;font-weight:500;color:var(--muted)}.title small.saved::before{content:"●";color:#22c58b;margin-right:5px}
+.logo{width:34px;height:34px;border-radius:11px;background:var(--grad);box-shadow:0 6px 18px -4px #ff3d7799;display:grid;place-items:center;color:#fff}
+button{font-family:inherit;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--solid);color:inherit;border-radius:12px;padding:9px 14px;cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s,background .15s}
+button:hover:not(:disabled){transform:translateY(-1px);box-shadow:var(--shadow);border-color:#ff4d6d66}
+button:active:not(:disabled){transform:none}button:disabled{opacity:.38;cursor:default}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.primary{background:var(--grad);border:0;color:#fff;padding:10px 20px;box-shadow:0 8px 22px -8px #ff3d77cc}
+.ghost{background:transparent;border-color:transparent}
+svg.ic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);backdrop-filter:blur(14px)}
+.enter{animation:in .35s cubic-bezier(.2,.8,.2,1)}@keyframes in{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.start{max-width:600px;margin:0 auto;padding:4vh 20px;text-align:center}
+.start h1{font-size:40px;letter-spacing:-.03em;margin:0 0 8px;line-height:1.1}
+.start h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.muted{color:var(--muted)}
+.rec{margin:30px auto 12px;width:168px;height:168px;border-radius:50%;flex-direction:column;justify-content:center;font-size:15px;position:relative}
+.rec::before{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid #ff3d77;animation:pulse 2.4s ease-out infinite}
+@keyframes pulse{from{opacity:.7}to{transform:scale(1.38);opacity:0}}
+.rec i{width:34px;height:34px;border-radius:50%;background:#fff;box-shadow:0 0 0 7px #ffffff45}
+kbd{font-family:inherit;font-size:11px;font-weight:600;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 7px;background:var(--solid)}
+.start h3{margin:34px 0 10px;text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.recent{display:flex;gap:12px;align-items:center;padding:10px 12px;margin-bottom:10px;text-align:left}
+.recent b{margin-right:auto}.recent small{display:block;color:var(--muted);font-weight:400}.recent svg.mini{width:74px;border-radius:9px}
+
+.editor{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;padding:0 26px 24px;height:calc(100vh - 74px);min-height:520px}
+.list{overflow:auto;padding:2px 6px 2px 2px}
+.item{display:grid;grid-template-columns:auto 84px 1fr;gap:10px;align-items:center;padding:10px;margin-bottom:10px;cursor:grab;border-radius:16px;transition:transform .15s,border-color .15s}
+.item:hover{transform:translateX(3px)}
+.item.on{border-color:transparent;background:linear-gradient(var(--solid),var(--solid)) padding-box,var(--grad) border-box;border:2px solid transparent}
+.item p{margin:0;font-size:12.5px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.thumb{width:84px;height:48px;border-radius:8px;overflow:hidden;border:1px solid var(--line);display:grid;place-items:center;font-size:10px;color:var(--muted)}
+.thumb svg{width:100%;height:100%}
+.n{width:26px;height:26px;border-radius:9px;background:var(--hover);display:grid;place-items:center;font-weight:700;font-size:12px}.on .n{background:var(--grad);color:#fff}
+.tip{font-size:12px;color:var(--muted);padding:2px 6px}
+.stage{display:flex;flex-direction:column;gap:12px;padding:18px;min-height:0}
+.text{font-size:20px;font-weight:700;letter-spacing:-.01em;padding:10px 14px;border-radius:14px;border:1px solid transparent;background:var(--hover);transition:.15s}
+.text:hover{border-color:var(--line)}.text:focus{outline:0;border-color:var(--a);box-shadow:0 0 0 4px #ff4d6d29}
+.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.group{display:flex;gap:4px;flex-wrap:wrap;align-items:center;border:1px solid var(--line);border-radius:16px;padding:5px;background:var(--solid)}
+.group>em{font-style:normal;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);padding:0 8px}
+.group button{border-color:transparent;background:transparent;padding:7px 10px}
+.danger:hover:not(:disabled){color:#e11d48;background:#e11d4814}
+details{position:relative}summary{list-style:none;cursor:pointer;font-weight:600;font-size:13px;padding:8px 10px;border-radius:12px}summary:hover{background:var(--hover)}
+details>div{position:absolute;z-index:5;top:110%;right:0;display:grid;min-width:190px;padding:6px;background:var(--solid);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+label.zoom{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;padding:0 8px}input{accent-color:var(--a)}
+.canvas{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.canvas>svg{width:100%;height:100%;filter:drop-shadow(0 14px 24px #1410302e)}
+svg{display:block;user-select:none}.canvas>svg{touch-action:none}
+[data-drag]{cursor:move}
+.canvas .handle{opacity:0;transition:opacity .18s}.canvas>svg:hover .handle{opacity:1}
+@media (hover:none){.canvas .handle{opacity:1}}
+.ripple{transform-box:fill-box;transform-origin:center;animation:ripple 2s ease-out infinite;pointer-events:none}@keyframes ripple{from{opacity:.8}to{transform:scale(2);opacity:0}}
+details.marks>div{grid-template-columns:repeat(3,auto);gap:6px;right:0;left:auto}
+details.marks button{flex-direction:column;border:2px solid var(--line)}details.marks button.sel{border-color:var(--a)}details.marks button svg{border-radius:8px}
+.hidden-img{padding:34px 40px;border:2px dashed var(--line);border-radius:18px;color:var(--muted);text-align:center}
+
+.export{display:grid;grid-template-columns:minmax(280px,420px) minmax(280px,520px);gap:22px;justify-content:center;padding:6px 26px 30px}
+.pane{padding:22px}
+fieldset{border:0;padding:0;margin:0 0 20px}legend{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:9px}
+.chip{display:inline-block;margin:0 6px 6px 0;cursor:pointer}.chip input{position:absolute;opacity:0}
+.chip span{display:block;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--solid);font-weight:600;transition:.15s}
+.chip input:checked+span{background:var(--grad);border-color:transparent;color:#fff}.chip input:focus-visible+span{outline:2px solid var(--a);outline-offset:2px}
+.preview{max-height:calc(100vh - 110px);overflow:auto;background:#fff;color:#17162b;padding:34px 38px}
+.preview h2{margin:0 0 4px;letter-spacing:-.02em}.preview .bar{height:5px;width:64px;border-radius:9px;background:var(--grad);margin-bottom:20px}
+.preview h4{display:flex;gap:10px;margin:22px 0 10px;font-size:14px}.preview h4 span{color:#ff3d77}.preview svg{border-radius:10px;border:1px solid #0001}
+.done{grid-column:1/-1;max-width:520px;margin:6vh auto;text-align:center;padding:36px}
+.check{width:76px;height:76px;margin:0 auto 14px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.3);opacity:0}}.check svg.ic{width:38px;height:38px;stroke-width:3}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#17162b;color:#fff;border-radius:14px;padding:10px 12px 10px 18px;display:none;gap:14px;align-items:center;box-shadow:0 12px 30px #0006;z-index:9}
+#toast button{background:#ffffff1f;border:0;color:#fff}
+@media (max-width:860px){.editor,.export{grid-template-columns:1fr;height:auto}.list{max-height:260px}.canvas{min-height:300px}}
+</style>
+<div id="app"></div><div id="toast" role="status"></div>
+<script>
+const mk=(text,x,y,w)=>({text,x,y,w,show:true,lupe:null,black:null});
+const demo=()=>[mk('Klicken Sie auf „Neues Ticket“.',95,140,130),mk('Geben Sie „Drucker ist offline“ in „Betreff“ ein.',370,150,300),
+  mk('Wählen Sie „Hoch“.',575,230,150),mk('Klicken Sie auf „Senden“.',295,360,110)];
+let steps=demo(), sel=0, view='start', shown='', undo=[], done=false, drag=null, from=null, style='Modern', mark='ring';
+const $=s=>document.querySelector(s);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ICONS={back:'M15 18l-6-6 6-6',undo:'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',export:'M12 15V3m0 0L7 8m5-5l5 5M5 21h14',
+  eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm10-3a3 3 0 100 6 3 3 0 000-6z',lupe:'M11 4a7 7 0 100 14 7 7 0 000-14zm10 17l-5-5',
+  black:'M4 8h16v8H4z',merge:'M12 21v-8M5 4l7 9 7-9',trash:'M4 7h16M9 7V4h6v3m-8 0l1 13h8l1-13',check:'M5 13l5 5L19 7',steps:'M4 20h5v-5h5v-5h6V4'};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
+
+// Nachgestellter Screenshot (ohne Klickmarke)
+function scene(){
+  const box=(x,y,w,t,f='#fff')=>`<rect x="${x}" y="${y}" width="${w}" height="34" rx="8" fill="${f}" stroke="#cfd6dc"/><text x="${x+12}" y="${y+22}" font-size="14" fill="#1d2b2a">${t}</text>`;
+  return `<rect width="800" height="450" fill="#fbfcfd"/><rect width="800" height="60" fill="#0f766e"/><text x="24" y="38" fill="#fff" font-size="20">Helpdesk</text>
+  ${box(30,123,130,'Neues Ticket','#e6f4f1')}${box(220,133,300,'Drucker ist offline')}${box(500,213,150,'Priorität: Hoch')}${box(240,343,110,'Senden','#cdeee7')}`;
+}
+const MARKS={ring:'Leuchtring',spot:'Spotlight',pointer:'Mauszeiger',number:'Nummer',frame:'Rahmen',none:'Keine'};
+const defs=id=>`<defs><linearGradient id="g${id}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff7a59"/><stop offset=".55" stop-color="#ff3d77"/><stop offset="1" stop-color="#b14cff"/></linearGradient>
+  <radialGradient id="r${id}"><stop offset=".25" stop-color="#ff3d77" stop-opacity=".5"/><stop offset="1" stop-color="#ff3d77" stop-opacity="0"/></radialGradient></defs>`;
+// Klickmarke eines Schritts; live = in der Arbeitsfläche (pulsiert, ist ziehbar)
+function marker(s,n,id,kind,live){
+  const {x,y,w}=s, g=`url(#g${id})`, bx=x-w/2-5, by=y-22, drag=live?'data-drag="mark"':'';
+  const frame=extra=>`<rect x="${bx}" y="${by}" width="${w+10}" height="44" rx="12" ${extra}/>`;
+  let m='';
+  if(kind=='ring') m=`<circle cx="${x}" cy="${y}" r="40" fill="url(#r${id})"/>${live?`<circle class="ripple" cx="${x}" cy="${y}" r="19" fill="none" stroke="${g}" stroke-width="2"/>`:''}
+    <circle cx="${x}" cy="${y}" r="19" fill="#ff3d771f" stroke="#fff" stroke-width="6"/><circle cx="${x}" cy="${y}" r="19" fill="none" stroke="${g}" stroke-width="3"/><circle cx="${x}" cy="${y}" r="5" fill="${g}" stroke="#fff" stroke-width="2"/>`;
+  if(kind=='spot') m=`<mask id="m${id}"><rect width="800" height="450" fill="#fff"/>${frame('fill="#000"')}</mask><rect width="800" height="450" fill="#120f2a" opacity=".62" mask="url(#m${id})" style="pointer-events:none"/>
+    ${frame('fill="none" stroke="#fff" stroke-width="2.5" style="filter:drop-shadow(0 0 10px #fff)"')}`;
+  if(kind=='pointer') m=`<circle cx="${x}" cy="${y}" r="30" fill="none" stroke="#ff3d77" stroke-width="1.5" opacity=".3"/><circle cx="${x}" cy="${y}" r="18" fill="#ff3d7724" stroke="#ff3d77" stroke-width="2" opacity=".8"/>
+    <path transform="translate(${x} ${y})" d="M0 0V34L9 26L15 40L22 37L16 24H28Z" fill="#fff" stroke="#17162b" stroke-width="2" stroke-linejoin="round" style="filter:drop-shadow(0 4px 5px #0006)"/>`;
+  if(kind=='number') m=`<path d="M${x-42} ${y-42}L${x} ${y}" stroke="${g}" stroke-width="3" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="6" fill="#ff3d77" stroke="#fff" stroke-width="2"/>
+    <g style="filter:drop-shadow(0 5px 7px #ff3d7788)"><circle cx="${x-42}" cy="${y-42}" r="19" fill="${g}" stroke="#fff" stroke-width="3"/><text x="${x-42}" y="${y-36}" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">${n}</text></g>`;
+  if(kind=='frame') m=`${frame('fill="#ff3d7712" stroke="#fff" stroke-width="7"')}${frame(`fill="none" stroke="${g}" stroke-width="3.5" style="filter:drop-shadow(0 0 8px #ff3d7799)"`)}`;
+  return m?`<g ${drag}>${m}${live?'<title>Klickmarke ziehen</title>':''}</g>`:'';
+}
+// Lichtkegel von der Quellstelle (r1) zur Linse (r2): die äußeren Tangenten beider Kreise
+function cone(x1,y1,r1,x2,y2,r2){
+  const d=Math.hypot(x2-x1,y2-y1); if(d<=Math.abs(r2-r1))return'';
+  const t=Math.atan2(y2-y1,x2-x1), f=Math.acos((r1-r2)/d), p=(x,y,r,a)=>`${x+r*Math.cos(a)} ${y+r*Math.sin(a)}`;
+  return `M${p(x1,y1,r1,t+f)}L${p(x2,y2,r2,t+f)}L${p(x2,y2,r2,t-f)}L${p(x1,y1,r1,t-f)}Z`;
+}
+// key hält die SVG-IDs eindeutig; edit blendet die Anfasser ein
+function picture(i,key,edit){
+  const s=steps[i], b=s.black, l=s.lupe, id=key+i, g=`url(#g${id})`;
+  const x=(k,cx,cy,t)=>edit?`<g class="handle" data-drag="${k}" style="cursor:pointer" transform="translate(${cx} ${cy})"><circle r="12" fill="#17162b" stroke="#fff" stroke-width="2"/><path d="M-4-4l8 8m0-8l-8 8" stroke="#fff" stroke-width="2"/><title>${t}</title></g>`:'';
+  let m=defs(id)+scene()+marker(s,i+1,id,mark,edit);
+  if(b) m+=`<rect data-drag="black" x="${b.x}" y="${b.y}" width="160" height="30" rx="4" fill="#000"><title>Ziehen zum Verschieben</title></rect>${x('xblack',b.x+160,b.y,'Schwärzung entfernen')}`;
+  if(l){
+    const sr=l.r/l.z, k=l.r*.71;
+    m+=`<path d="${cone(l.px,l.py,sr,l.x,l.y,l.r)}" fill="${g}" opacity=".16" style="pointer-events:none"/>
+    <circle ${edit?'data-drag="point"':''} cx="${l.px}" cy="${l.py}" r="${sr}" fill="transparent" stroke="#fff" stroke-width="3" opacity=".9"/>
+    <circle cx="${l.px}" cy="${l.py}" r="${sr}" fill="none" stroke="${g}" stroke-width="1.5" style="pointer-events:none"/>
+    <circle cx="${l.x}" cy="${l.y}" r="${l.r+4}" fill="#fff" style="filter:drop-shadow(0 14px 18px #17103a66)"/>
+    <clipPath id="c${id}"><circle cx="${l.x}" cy="${l.y}" r="${l.r}"/></clipPath>
+    <g clip-path="url(#c${id})"><g transform="translate(${l.x} ${l.y}) scale(${l.z}) translate(${-l.px} ${-l.py})">${scene()}</g></g>
+    <path d="M${l.x-l.r*.78} ${l.y-l.r*.2}A${l.r*.8} ${l.r*.8} 0 0 1 ${l.x-l.r*.2} ${l.y-l.r*.78}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".75" style="pointer-events:none"/>
+    <circle ${edit?'data-drag="lupe"':''} cx="${l.x}" cy="${l.y}" r="${l.r+4}" fill="transparent" stroke="${g}" stroke-width="3"><title>Lupe ziehen</title></circle>`;
+    if(edit) m+=`<circle class="handle" data-drag="size" cx="${l.x+k}" cy="${l.y+k}" r="11" fill="#fff" stroke="#ff3d77" stroke-width="3" style="cursor:nwse-resize"><title>Größe ändern</title></circle>
+    ${x('xlupe',l.x+k,l.y-k,'Lupe entfernen')}`;
+  }
+  return m;
+}
+// Auswahl der Klickmarke mit gezeichneten Beispielen
+function markPicker(){
+  const demoStep={x:72,y:52,w:60};
+  return `<details class="marks"><summary title="So wird die geklickte Stelle hervorgehoben. Gilt für die ganze Anleitung.">Klickmarke: ${MARKS[mark]}</summary><div>${Object.entries(MARKS).map(([k,name])=>
+    `<button class="${k==mark?'sel':''}" onclick="mark='${k}';render()"><svg viewBox="0 0 120 80" width="108" height="72">${defs('p'+k)}<rect width="120" height="80" fill="#fbfcfd"/><rect x="42" y="35" width="60" height="34" rx="8" fill="#fff" stroke="#cfd6dc"/><svg viewBox="0 0 120 80" width="120" height="80">${marker(demoStep,1,'p'+k,k)}</svg></svg>${name}</button>`).join('')}</div></details>`;
+}
+const svg=(i,key,cls='')=>`<svg class="${cls}" viewBox="0 0 800 450" style="pointer-events:none">${picture(i,key)}</svg>`;
+
+function tools(){
+  const i=sel, s=steps[i], more=a=>`<details><summary>Mehr</summary><div>${a.map(t=>`<button class="ghost" disabled title="Im Prototyp ohne Funktion">${t}</button>`).join('')}</div></details>`;
+  const b=(act,icon,label,tip,off,cls='')=>`<button class="${cls}" onclick="${act}" title="${tip}" ${off?'disabled':''}>${ic(icon)}${label}</button>`;
+  return `<div class="toolbar">
+   <div class="group"><em>Bild</em>${b('toggle()','eye',s.show?'Ausblenden':'Einblenden','Das Bild erscheint nicht in der Anleitung, der Text bleibt.')}
+     ${b('addLupe()','lupe','Lupe','Vergrößert eine Stelle im Bild.',s.lupe||!s.show)}${b('addBlack()','black','Schwärzen','Macht eine Stelle im Bild unlesbar.',s.black||!s.show)}
+     ${s.lupe&&s.show?`<label class="zoom">Zoom <input type="range" min="1.5" max="4" step=".1" value="${s.lupe.z}" onpointerdown="save()" oninput="zoom(this.value)"></label>`:''}
+     ${markPicker()}
+     ${more(['Zuschneiden','Verpixeln','Pfeil','Textschild','Nummer'])}</div>
+   <div class="group"><em>Schritt</em>${b('merge(sel,sel-1)','merge','Mit vorherigem zusammenführen','Beide Texte werden verbunden, dieses Bild bleibt.',!i)}
+     ${b('del()','trash','Löschen','Entfernt Text und Bild. Rückgängig ist möglich.',false,'danger')}${more(['Neu aufnehmen','Abschnitt einfügen'])}</div>
+  </div>`;
+}
+const views={
+  start:()=>`<div class="start"><h1>Zeigen statt erklären.<br><span>Stepwise schreibt mit.</span></h1><div class="muted">Einmal vormachen, fertig ist die Anleitung.</div>
+    <button class="primary rec" onclick="steps=demo();sel=0;undo=[];go('edit')"><i></i>Aufnahme starten</button>
+    <p class="muted" style="margin-top:34px">Beenden mit <kbd>Strg</kbd> <kbd>Umschalt</kbd> <kbd>F12</kbd><br><small>Prototyp: Es wird nichts aufgenommen.</small></p>
+    <h3>Letzte Anleitungen</h3>${[['Support-Ticket anlegen','Heute · 4 Schritte'],['Drucker einrichten','Gestern · 7 Schritte']].map(([n,d],k)=>`<div class="card recent"><svg class="mini" viewBox="0 0 800 450">${scene()}</svg><b>${n}<small>${d}</small></b><button onclick="go('edit')">Öffnen</button><button class="ghost danger" disabled>Löschen</button></div>`).join('')}
+    <button class="ghost" disabled>Andere Anleitung öffnen</button></div>`,
+  edit:()=>!steps.length?`<div class="start muted">Keine Schritte mehr.</div>`:`<div class="editor"><div class="list">${steps.map((s,i)=>`<div class="card item ${i==sel?'on':''}" tabindex="0" draggable="true"
+      onclick="pick(${i})" onkeydown="if(event.key=='Enter')pick(${i})" ondragstart="from=${i};event.dataTransfer.setData('text','')" ondragover="event.preventDefault()" ondrop="event.preventDefault();merge(from,${i})">
+      <span class="n">${i+1}</span><div class="thumb">${s.show?svg(i,'t'):'ohne Bild'}</div><p>${esc(s.text)}</p></div>`).join('')}
+      <div class="tip">Tipp: Einen Schritt auf seinen Nachbarn ziehen führt beide zusammen.</div></div>
+    <div class="card stage"><div class="text" contenteditable="plaintext-only" title="Klicken und tippen" oninput="type(this.innerText)" onfocus="save()">${esc(steps[sel].text)}</div>${tools()}
+      <div class="canvas">${steps[sel].show?`<svg data-i="${sel}" viewBox="0 0 800 450">${picture(sel,'m',true)}</svg>`:`<div class="hidden-img">Bild ausgeblendet.<br>In der Anleitung steht nur der Text.</div>`}</div></div></div>`,
+  export:()=>done?`<div class="export"><div class="card done"><div class="check">${ic('check')}</div><h2>Fertig!</h2><p class="muted">Dokumente\\Stepwise\\Support-Ticket anlegen.docx</p>
+      <div class="row"><button class="primary">Datei öffnen</button><button>Ordner öffnen</button><button class="ghost" onclick="go('edit')">Zurück zum Bearbeiten</button></div></div></div>`
+    :`<div class="export"><div class="card pane">${[['Format','checkbox',['Word','PDF','HTML','PowerPoint','GIF','Markdown'],'Word'],['Sprache','checkbox',['Deutsch','English','Română'],'Deutsch'],['Stil','radio',['Einfach','Modern','Premium'],style]]
+      .map(([t,type,o,on],g)=>`<fieldset><legend>${t}</legend>${o.map(v=>`<label class="chip"><input type="${type}" name="g${g}" ${v==on?'checked':''} ${g==2?`onchange="style='${v}'"`:''}><span>${v}</span></label>`).join('')}</fieldset>`).join('')}
+      <fieldset><legend>Speicherort</legend>Dokumente\\Stepwise &nbsp;<button disabled>Ändern</button></fieldset>
+      <button class="primary" onclick="done=true;shown='';render()">${ic('export')}Jetzt exportieren</button></div>
+      <div class="card preview" aria-label="Vorschau"><h2>Support-Ticket anlegen</h2><div class="bar"></div>${steps.map((s,i)=>`<h4><span>${i+1}</span>${esc(s.text)}</h4>${s.show?svg(i,'p'):''}`).join('')}</div></div>`
+};
+function render(){
+  const logo=`<div class="logo">${ic('steps')}</div>`;
+  const head={start:`${logo}<div class="title">Stepwise</div><button class="ghost" disabled>Einstellungen</button>`,
+    edit:`<button class="ghost" onclick="go('start')">${ic('back')}Startseite</button><div class="title">Support-Ticket anlegen<small class="saved">Automatisch gespeichert</small></div><button onclick="back()" ${undo.length?'':'disabled'}>${ic('undo')}Rückgängig</button><button class="primary" onclick="done=false;go('export')" ${steps.length?'':'disabled'}>${ic('export')}Exportieren</button>`,
+    export:`<button class="ghost" onclick="go('edit')">${ic('back')}Zurück zum Bearbeiten</button><div class="title">Exportieren<small>Rechts die Vorschau (Stile sehen im Prototyp gleich aus)</small></div>`};
+  const top=$('.list')?.scrollTop||0;
+  $('#app').innerHTML=`<header>${head[view]}</header><main class="${shown==view?'':'enter'}">${views[view]()}</main>`;
+  shown=view; if($('.list'))$('.list').scrollTop=top;   // Animation nur beim Ansichtswechsel, Liste springt nicht
+}
+const hide=()=>$('#toast').style.display='none';
+function go(v){view=v;hide();render()}
+function pick(i){sel=i;render()}
+function save(){const v=JSON.stringify({steps,sel});if(undo.at(-1)!==v)undo.push(v)}
+function back(){if(!undo.length)return;({steps,sel}=JSON.parse(undo.pop()));hide();render()}
+function toast(m){const t=$('#toast');t.innerHTML=`<span>${m}</span><button onclick="back()">Rückgängig</button>`;t.style.display='flex';clearTimeout(t.timer);t.timer=setTimeout(hide,6000)}
+function change(fn){save();fn();render()}
+function type(v){steps[sel].text=v;document.querySelectorAll('.item p')[sel].textContent=v}
+function toggle(){change(()=>steps[sel].show=!steps[sel].show)}
+function del(){change(()=>{steps.splice(sel,1);sel=clamp(sel,0,steps.length-1)});toast('Schritt gelöscht')}
+// Nur Nachbarn; das Bild von "keep" bleibt, die Texte in Dokumentreihenfolge
+function merge(keep,other){
+  if(keep==null||Math.abs(keep-other)!=1||!steps[other])return;
+  change(()=>{const a=Math.min(keep,other);steps.splice(a,2,{...steps[keep],text:steps[a].text+' '+steps[a+1].text});sel=a});
+  toast('Schritte zusammengeführt');
+}
+function addLupe(){change(()=>{const s=steps[sel];s.lupe={px:s.x,py:s.y,x:s.x<400?s.x+230:s.x-230,y:clamp(s.y+110,90,355),r:84,z:2}})}
+function addBlack(){change(()=>steps[sel].black={x:220,y:135})}
+function zoom(z){steps[sel].lupe.z=+z;$('svg[data-i]').innerHTML=picture(sel,'m',true)}
+
+function pos(el,e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(el.getScreenCTM().inverse())}
+addEventListener('pointerdown',e=>{
+  const h=e.target.closest('[data-drag]'), el=e.target.closest('svg[data-i]'); if(!h||!el)return;
+  e.preventDefault(); const i=+el.dataset.i, k=h.dataset.drag, s=steps[i], p=pos(el,e);
+  if(k=='xlupe'||k=='xblack'){change(()=>s[k.slice(1)]=null);return}
+  save(); const o=k=='black'?s.black:k=='mark'?s:s.lupe;
+  drag={i,k,el,dx:p.x-(k=='point'?o.px:o.x),dy:p.y-(k=='point'?o.py:o.y)};
+});
+addEventListener('pointermove',e=>{
+  if(!drag)return; const {i,k,el,dx,dy}=drag, s=steps[i], p=pos(el,e), l=s.lupe;
+  if(k=='mark'){s.x=clamp(p.x-dx,0,800);s.y=clamp(p.y-dy,0,450)}
+  if(k=='black'){s.black.x=clamp(p.x-dx,0,640);s.black.y=clamp(p.y-dy,0,420)}
+  if(k=='point'){l.px=clamp(p.x-dx,0,800);l.py=clamp(p.y-dy,0,450)}
+  if(k=='size')l.r=clamp(Math.hypot(p.x-l.x,p.y-l.y),40,Math.max(40,Math.min(200,l.x,800-l.x,l.y,450-l.y)));
+  if(k=='lupe'){l.x=clamp(p.x-dx,l.r,800-l.r);l.y=clamp(p.y-dy,l.r,450-l.r)}
+  el.innerHTML=picture(i,'m',true);
+});
+addEventListener('pointerup',()=>{if(drag){drag=null;render()}});
+render();
+</script>
+</html>

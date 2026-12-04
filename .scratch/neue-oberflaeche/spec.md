@@ -6,6 +6,14 @@ Entscheidung zur Technik: `docs/adr/0001-web-oberflaeche-mit-python-kern.md`. Be
 
 Jemand öffnet Stepwise und nutzt alles ohne Anleitung. Maßstab: eine gut aussehende Anleitung mit so wenig Aufwand wie möglich. Bedienung flüssig, Optik modern.
 
+## Gestaltung
+
+Feste Regel des Nutzers: funktional, intuitiv und vor allem optisch sexy.
+
+Gewählt: Variante A (Schrittliste mit Vorschaubildern links, großes Bild rechts), Werkzeuge in die Gruppen „Bild“ und „Schritt“ geteilt, Vorschau der Anleitung beim Export. Die drei Varianten liegen im Branch `prototyp/drei-varianten`.
+
+Lupe und die sechs Klickmarken sind neu gestaltet (Referenz: `prototype/neue-oberflaeche.prototype.html`); Klickmarke und Lupe sind im Bild ziehbar. Offen: Der Export zeichnet in Python und muss dieselbe Optik liefern wie die Oberfläche.
+
 ## Ansichten (eine je Phase)
 
 - **Start:** großer Aufnahmeknopf, klein darunter das Stopp-Kürzel, „Letzte Anleitungen“, frühere Anleitung öffnen, Einstellungen.

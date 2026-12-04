@@ -5033,6 +5033,164 @@ class Recorder:
         return host
 
 # ════════════════════════════════════════════════════════════════════════
+#  Anleitung: Zustand und Änderungen (ohne Oberfläche)
+# ════════════════════════════════════════════════════════════════════════
+
+class Guide:
+    """Schritte, Dokumentangaben, Papierkorb und „Rückgängig“ einer Anleitung."""
+
+    def __init__(self):
+        self.steps, self.trash, self.doc = [], [], empty_doc()
+        self.undo_stack = []
+        self.saved = True
+
+    def load(self, proj, saved):
+        """Inhalt aus load_project()/read_recovery() übernehmen."""
+        self.steps, self.doc, self.trash = proj["steps"], proj["doc"], proj["trash"]
+        self.undo_stack, self.saved = [], saved
+
+    def discard(self):
+        """Alles verwerfen, bevor neu aufgenommen wird (Schritte bleiben per „Rückgängig“ holbar)."""
+        self.snapshot()
+        self.steps, self.trash, self.doc = [], [], empty_doc()
+
+    def snapshot(self):
+        self.undo_stack.append([dict(s, custom=dict(s["custom"]) if isinstance(s.get("custom"), dict)
+                                     else s.get("custom"),
+                                     **{k: copy.deepcopy(s[k]) for k in LAYER_KEYS if k in s})
+                                for s in self.steps])
+        del self.undo_stack[:-UNDO_LIMIT]
+
+    def undo(self):
+        if not self.undo_stack:
+            return False
+        self.steps = self.undo_stack.pop()
+        return True
+
+    def mark_changed(self):
+        self.saved = not self.steps and not self.undo_stack
+
+    def finish_recording(self, recorded, start, insert, settings):
+        """Nachbearbeitung nach dem Stoppen. recorded = Schritte des Rekorders; ohne insert enthält die
+        Liste ab Index 0 auch die schon vorhandenen Schritte. insert = (Position, ersetzen) oder None.
+        Gibt die neu hinzugekommenen Schritte zurück."""
+        if insert:
+            start, new = insert[0], list(recorded)
+        else:
+            new = recorded[start:]
+            self.steps = recorded[:start]
+        if settings.get("merge_menus", True):     # „Datei › Speichern unter“ als ein Schritt
+            new = merge_menus(new)
+        if settings.get("auto_clean", True):      # Leerlauf-Klicks dieser Aufnahme in den Papierkorb
+            new, trash = clean_steps(new)
+            for t_ in trash:
+                t_["_orig"] += start
+            self.trash += trash
+        if insert:
+            tail = self.steps[start + (1 if insert[1] else 0):]
+            self.steps = self.steps[:start] + new + tail
+        else:
+            self.steps = self.steps + new
+        self.saved = not self.steps
+        return new
+
+    def delete(self, i):
+        if i is None or not (0 <= i < len(self.steps)):
+            return False
+        self.snapshot()
+        del self.steps[i]
+        return True
+
+    def clear(self):
+        self.snapshot()
+        self.steps = []
+
+    def move(self, src, ins):
+        """Schritt src vor die Position ins ziehen. Gibt den neuen Index zurück, None = unverändert."""
+        if ins is None or ins in (src, src + 1):
+            return None
+        dst = ins - 1 if ins > src else ins
+        self.snapshot()
+        self.steps.insert(dst, self.steps.pop(src))
+        return dst
+
+    def restore_trash(self, items):
+        self.snapshot()
+        for t_ in sorted(items, key=lambda x: x.get("_orig", 0)):
+            if t_ in self.trash:
+                self.trash.remove(t_)
+            step = {k: v for k, v in t_.items() if k != "_orig"}
+            self.steps.insert(min(t_.get("_orig", len(self.steps)), len(self.steps)), step)
+
+    # Die Textänderungen legen keinen Rückgängig-Punkt an: Beim Tippen setzt der Aufrufer
+    # einmal snapshot() je Bearbeitung, nicht je Anschlag.
+    def set_text(self, i, text, lang):
+        s = self.steps[i]
+        if s["kind"] == "note":
+            if text:
+                s["note"] = text
+        elif s["kind"] == "section":
+            s["title"] = text
+        else:
+            base = describe({**s, "custom": None}, lang)
+            c = s.get("custom")
+            c = dict(c) if isinstance(c, dict) else ({lang: c} if c else {})
+            if text and text != base:
+                c[lang] = text
+            else:
+                c.pop(lang, None)
+            if c:
+                s["custom"] = c
+            else:
+                s.pop("custom", None)
+
+    def reset_text(self, i, lang):
+        """Eigenen Text verwerfen, wieder den automatischen zeigen."""
+        self.snapshot()
+        s = self.steps[i]
+        c = dict(s.get("custom") or {}) if isinstance(s.get("custom"), dict) else {}
+        c.pop(lang, None)
+        if c:
+            s["custom"] = c
+        else:
+            s.pop("custom", None)
+
+    def set_show_image(self, i, show):
+        self.snapshot()
+        if show:
+            self.steps[i].pop("show_img", None)
+        else:
+            self.steps[i]["show_img"] = False
+
+    def add_section(self, pos, title):
+        self.snapshot()
+        t = self.steps[pos]["t"] if self.steps and pos < len(self.steps) else time.time()
+        img = self.steps[0]["img"] if self.steps else encode_jpeg(Image.new("RGB", (8, 8), "white"))
+        self.steps.insert(pos, dict(kind="section", title=title, t=t, _t=t, img=img))
+
+    def add_sensitive(self, results):
+        """[(Schritt, Rahmen)] aus der Texterkennung als entfernbare Verpixelung eintragen; inzwischen
+        gelöschte Schritte werden übergangen. Gibt die Anzahl neuer Verpixelungen zurück."""
+        total = 0
+        for st, boxes in results:
+            for live in self.steps:
+                if live is st:
+                    have = [r["box"] for r in live.get("redact") or []]
+                    add = [{"box": b, "mode": "pixel", "auto": "sensitive"} for b in boxes if b not in have]
+                    if add:
+                        live["redact"] = list(live.get("redact") or []) + add
+                        total += len(add)
+        if total:
+            self.saved = False
+        return total
+
+
+def _from_guide(name):
+    return property(lambda self: getattr(self.guide, name),
+                    lambda self, value: setattr(self.guide, name, value))
+
+
+# ════════════════════════════════════════════════════════════════════════
 #  Oberfläche (customtkinter)
 # ════════════════════════════════════════════════════════════════════════
 
@@ -5552,53 +5710,23 @@ def run_app():
             s = self.step()
             if s is None or not self._text_burst:
                 return
-            lang = self.app.lang
-            text = self.text.get("1.0", "end").strip()
-            if s["kind"] == "note":
-                if text:
-                    s["note"] = text
-            elif s["kind"] == "section":
-                s["title"] = text
-            else:
-                base = describe({**s, "custom": None}, lang)
-                c = s.get("custom")
-                c = dict(c) if isinstance(c, dict) else ({lang: c} if c else {})
-                if text and text != base:
-                    c[lang] = text
-                else:
-                    c.pop(lang, None)
-                if c:
-                    s["custom"] = c
-                else:
-                    s.pop("custom", None)
+            self.app.guide.set_text(self.idx, self.text.get("1.0", "end").strip(), self.app.lang)
             self.app.step_edited(self.idx)
             self._update_auto_btn()
             if self.text.focus_get() != self.text._textbox:
                 self._text_burst = False
 
         def reset_text(self):
-            s = self.step()
-            if not s:
+            if not self.step():
                 return
-            self.app.snapshot()
-            c = dict(s.get("custom") or {}) if isinstance(s.get("custom"), dict) else {}
-            c.pop(self.app.lang, None)
-            if c:
-                s["custom"] = c
-            else:
-                s.pop("custom", None)
+            self.app.guide.reset_text(self.idx, self.app.lang)
             self.app.step_edited(self.idx)
             self.load(self.idx)
 
         def _img_toggled(self):
-            s = self.step()
-            if not s:
+            if not self.step():
                 return
-            self.app.snapshot()
-            if self.v_img.get():
-                s.pop("show_img", None)
-            else:
-                s["show_img"] = False
+            self.app.guide.set_show_image(self.idx, self.v_img.get())
             self.app.step_edited(self.idx, image=True)
             self._build_legend()
             self.refresh()
@@ -6696,6 +6824,9 @@ def run_app():
     #  Hauptfenster
     # ══════════════════════════════════════════════════════════════════════
     class App:
+        steps, trash, doc = _from_guide("steps"), _from_guide("trash"), _from_guide("doc")
+        undo_stack, saved = _from_guide("undo_stack"), _from_guide("saved")
+
         def __init__(self, open_path=None):
             self.s = load_settings()
             set_ui_accent(self.s.get("brand_color"))
@@ -6723,10 +6854,8 @@ def run_app():
             self.f_chip = ctk.CTkFont(FONT_FAMILY, 11, "bold")
             self.logo = ctk.CTkImage(light_image=make_icon_image(128), size=(46, 46))
             self.ui_q = queue.Queue()
-            self.steps, self.saved = [], True
+            self.guide = Guide()
             self.state, self.recorder, self.rec_count = "idle", None, 0
-            self.undo_stack = []
-            self.doc, self.trash = empty_doc(), []
             self.project_path = None
             self.overlay = None
             self.rec_seconds, self._tick_last = 0.0, None
@@ -7177,11 +7306,8 @@ def run_app():
         def add_section(self):
             if self.state != "idle":
                 return
-            self.snapshot()
             pos = self.sel if isinstance(self.sel, int) else (0 if self.sel == "doc" else len(self.steps))
-            t = self.steps[pos]["t"] if self.steps and pos < len(self.steps) else time.time()
-            img = self.steps[0]["img"] if self.steps else encode_jpeg(Image.new("RGB", (8, 8), "white"))
-            self.steps.insert(pos, dict(kind="section", title=self.T["new_section"], t=t, _t=t, img=img))
+            self.guide.add_section(pos, self.T["new_section"])
             self.sel = pos
             self.changed()
             self.panel.text.focus_set()
@@ -7372,13 +7498,11 @@ def run_app():
                 return
             self._drag_cleanup()
             src, ins = d["src"], d["ins"]
-            if ins is None or ins in (src, src + 1):
+            dst = self.guide.move(src, ins)
+            if dst is None:
                 if src < len(self.cards):
                     self.cards[src].configure(fg_color=CARD, border_color=CARD)
                 return
-            dst = ins - 1 if ins > src else ins
-            self.snapshot()
-            self.steps.insert(dst, self.steps.pop(src))
             sel = getattr(self, "sel", 0)
             if not isinstance(sel, int):
                 pass
@@ -7408,20 +7532,14 @@ def run_app():
 
         # ── Rückgängig & Änderungen ──
         def snapshot(self):
-            self.undo_stack.append([dict(s, custom=dict(s["custom"]) if isinstance(s.get("custom"), dict)
-                                         else s.get("custom"),
-                                         **{k: copy.deepcopy(s[k]) for k in LAYER_KEYS if k in s})
-                                    for s in self.steps])
-            del self.undo_stack[:-UNDO_LIMIT]
+            self.guide.snapshot()
 
         def undo(self):
-            if self.state != "idle" or not self.undo_stack:
-                return
-            self.steps = self.undo_stack.pop()
-            self.changed()
+            if self.state == "idle" and self.guide.undo():
+                self.changed()
 
         def changed(self, render=True):
-            self.saved = not self.steps and not self.undo_stack
+            self.guide.mark_changed()
             if render:
                 self.render_steps()
             self.update_controls()
@@ -7448,8 +7566,7 @@ def run_app():
             r = self.ask("Stepwise", T["q_recover"].format(n=len(rec["steps"]), date=when),
                          [(T["b_drop"], "drop", "secondary"), (T["b_restore"], "restore", "primary")])
             if r == "restore":
-                self.steps, self.saved, self.undo_stack = rec["steps"], False, []
-                self.doc, self.trash = rec["doc"], rec["trash"]
+                self.guide.load(rec, saved=False)
                 self.set_title(rec["title"])
                 self.render_steps()
                 self.update_controls()
@@ -7518,11 +7635,9 @@ def run_app():
                 if r is None:
                     return
                 if r == "new":
-                    self.snapshot()
-                    self.steps, self.trash, self.doc = [], [], empty_doc()
+                    self.guide.discard()
             elif self.steps:
-                self.snapshot()
-                self.steps, self.trash, self.doc = [], [], empty_doc()
+                self.guide.discard()
                 self.project_path = None
             if self._insert:
                 self._rec_start = 0
@@ -7569,25 +7684,11 @@ def run_app():
             rec, self.recorder = self.recorder, None
             ins, self._insert = getattr(self, "_insert", None), None
             recorded = rec.stop() if rec else []
-            if ins:
-                start, new = ins[0], list(recorded)
-            else:
-                start = getattr(self, "_rec_start", 0)
-                new = (recorded if rec else self.steps)[start:]
-                self.steps = (recorded if rec else self.steps)[:start]
             self.state = "idle"
-            if self.s.get("merge_menus", True):     # „Datei › Speichern unter“ als ein Schritt
-                new = merge_menus(new)
-            if self.s.get("auto_clean", True):      # Leerlauf-Klicks dieser Aufnahme in den Papierkorb
-                new, trash = clean_steps(new)
-                for t_ in trash:
-                    t_["_orig"] += start
-                self.trash += trash
-            if ins:
-                tail = self.steps[start + (1 if ins[1] else 0):]
-                self.steps = self.steps[:start] + new + tail
-            else:
-                self.steps = self.steps + new
+            start = ins[0] if ins else getattr(self, "_rec_start", 0)
+            if not rec and not ins:
+                recorded = self.steps
+            new = self.guide.finish_recording(recorded, start, ins, self.s)
             if (self.s.get("auto_title", True) and new and not ins
                     and self.get_title() in {"", *(DOC[l]["title_default"] for l in LANGS)}):
                 t_ = suggest_title(self.steps, self.lang)
@@ -7597,7 +7698,6 @@ def run_app():
             if self.s.get("auto_sensitive", True) and new:
                 self.scan_sensitive(new)
             self.sel = max(0, min(start, len(self.steps) - 1))
-            self.saved = not self.steps
             if self.overlay:
                 self.overlay.destroy()
                 self.overlay = None
@@ -7637,18 +7737,8 @@ def run_app():
                 if not results or results[-1] is not None:
                     self.root.after(300, poll)
                     return
-                total = 0
-                for item in results[:-1]:
-                    st, boxes = item
-                    for live in self.steps:
-                        if live is st:
-                            have = [r["box"] for r in live.get("redact") or []]
-                            add = [{"box": b, "mode": "pixel", "auto": "sensitive"} for b in boxes if b not in have]
-                            if add:
-                                live["redact"] = list(live.get("redact") or []) + add
-                                total += len(add)
+                total = self.guide.add_sensitive(results[:-1])
                 if total:
-                    self.saved = False
                     self.render_steps()
                     if self.panel.idx is not None:
                         self.panel.load(self.panel.idx)
@@ -7733,39 +7823,9 @@ def run_app():
             self.root.after(80, self._poll)
 
         # ── Schritte bearbeiten ──
-        def edit_step(self, i):
-            T, lang = self.T, self.lang
-            s = self.steps[i]
-            r = self.ask(T["edit_title"], T["edit_prompt"].format(n=i + 1, lang=LANG_NAMES[lang]),
-                         [(T["b_cancel"], None, "secondary"), (T["b_ok"], "ok", "primary")],
-                         entry=describe(s, lang))
-            if not (r and r[0] == "ok"):
-                return
-            text = r[1].strip()
-            base = describe({**s, "custom": None}, lang)
-            if (text or base) == describe(s, lang):
-                return
-            self.snapshot()
-            custom = s.get("custom")
-            custom = dict(custom) if isinstance(custom, dict) else ({lang: custom} if custom else {})
-            if s["kind"] == "note" and text:
-                s["note"] = text
-                custom.pop(lang, None)
-            elif text and text != base:
-                custom[lang] = text
-            else:
-                custom.pop(lang, None)
-            if custom:
-                s["custom"] = custom
-            else:
-                s.pop("custom", None)
-            self.changed()
-
         def delete_step(self, i):
-            if i is None or not (0 <= i < len(self.steps)) or self.state != "idle":
+            if self.state != "idle" or not self.guide.delete(i):
                 return
-            self.snapshot()
-            del self.steps[i]
             self.sel = min(i, len(self.steps) - 1) if self.steps else 0
             self.changed()
 
@@ -7775,8 +7835,7 @@ def run_app():
                 return
             if self.ask("Stepwise", T["q_discard"],
                         [(T["b_cancel"], None, "secondary"), (T["clear_all"], True, "danger")]):
-                self.snapshot()
-                self.steps = []
+                self.guide.clear()
                 self.project_path = None
                 self.changed()
 
@@ -7785,12 +7844,7 @@ def run_app():
                 TrashDialog(self)
 
         def restore_trash(self, items):
-            self.snapshot()
-            for t_ in sorted(items, key=lambda x: x.get("_orig", 0)):
-                if t_ in self.trash:
-                    self.trash.remove(t_)
-                step = {k: v for k, v in t_.items() if k != "_orig"}
-                self.steps.insert(min(t_.get("_orig", len(self.steps)), len(self.steps)), step)
+            self.guide.restore_trash(items)
             self.changed()
 
         def open_settings(self):
@@ -7820,8 +7874,7 @@ def run_app():
             except Exception as e:
                 log(traceback.format_exc())
                 return self.ask(T["error"], T["project_error"].format(err=e), [(T["b_ok"], True, "primary")])
-            self.steps, self.undo_stack = proj["steps"], []
-            self.doc, self.trash = proj["doc"], proj["trash"]
+            self.guide.load(proj, saved=True)
             self.sel = 0
             self.project_path = path
             self.s["last_dir"] = os.path.dirname(path)
