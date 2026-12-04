@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Jede Markierung ist anklickbar, ziehbar und entfernbar
-- [ ] Legende ist je Sprache übersetzbar und erscheint im Export
+- [x] Jede Markierung ist anklickbar, ziehbar und entfernbar
+- [x] Legende ist je Sprache übersetzbar und erscheint im Export
+
+2026-12-04: Vom Nutzer getestet und bestätigt.

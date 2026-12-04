@@ -199,7 +199,74 @@ class Controller:
         if self.exported:
             sw.open_path(os.path.dirname(self.exported[0]))
 
-    # ── Lupe, Klickmarke, Schwärzen/Verpixeln ──
+    # ── Lupe, Klickmarke, Schwärzen, Zuschneiden, Markierungen ──
+    @staticmethod
+    def _full_size(s):
+        return Image.open(io.BytesIO(s["img"])).size
+
+    def _auto_zoom(self, s):
+        """Ausschnitt rund um den Klick – oder None (kleines Bild, kein Klick)."""
+        c = s.get("click") or {}
+        r = c.get("rect")
+        focus = c.get("pt") or ([(r[0] + r[2]) // 2, (r[1] + r[3]) // 2] if r else None)
+        return sw.auto_zoom_box(*self._full_size(s), focus, r, c.get("end"))
+
+    def _shaped(self, s, change, size, off):
+        """Neue Liste der Markierungen: index None + shape = neu, shape None = entfernen, sonst ändern."""
+        shapes = [dict(x) for x in s.get("shapes") or []]
+        k, new = change.get("index"), change.get("shape")
+        if k is not None:
+            k = int(k)
+            if not 0 <= k < len(shapes):
+                return shapes
+        if new is None:
+            if k is not None:
+                del shapes[k]
+            return shapes
+        at = lambda p: [round(min(max(float(p[n]), 0), size[n])) + off[n] for n in (0, 1)]
+        t = shapes[k]["t"] if k is not None else new.get("t")
+        if t == "arrow":
+            item = {"t": t, "p1": at(new["p1"]), "p2": at(new["p2"])}
+            if abs(item["p1"][0] - item["p2"][0]) + abs(item["p1"][1] - item["p2"][1]) < 8:
+                return shapes
+        elif t == "text":
+            item = {"t": t, "pt": at(new["pt"]), "text": str(new.get("text") or "").strip()[:80] or "Text"}
+        elif t == "num":
+            label = new.get("label") or {}
+            item = {"t": t, "pt": at(new["pt"]),
+                    "label": {l: str(label[l])[:200] for l in sw.LANGS if str(label.get(l) or "").strip()}}
+        else:
+            return shapes
+        if k is None:
+            shapes.append(item)
+        else:
+            shapes[k] = item
+        return shapes
+
+    def _shape_handles(self, s, off, size):
+        """Markierungen mit ihrer Lage im angezeigten Bild (nur die im Ausschnitt)."""
+        full, out = self._full_size(s), []
+        move = lambda p: [p[0] - off[0], p[1] - off[1]]
+        inside = lambda p: 0 <= p[0] < size[0] and 0 <= p[1] < size[1]
+        number = 0
+        for k, sh in enumerate(s.get("shapes") or []):
+            item = {"index": k, "t": sh["t"]}
+            if sh["t"] == "arrow":
+                item["p1"], item["p2"] = move(sh["p1"]), move(sh["p2"])
+                visible = inside(item["p1"]) or inside(item["p2"])
+            elif sh["t"] == "text":
+                x, y, w, h, _ = sw.label_box(full, sh["pt"], sh.get("text", ""))
+                item["pt"] = move((round(x), round(y)))
+                item.update(size=[round(w), round(h)], text=sh.get("text", ""))
+                visible = inside(item["pt"])
+            else:
+                number += 1
+                item.update(pt=move(sh["pt"]), r=sw.marker_radius(full), n=number, label=sh.get("label") or {})
+                visible = inside(item["pt"])
+            if visible:
+                out.append(item)
+        return out
+
     def _brand(self):
         """Wie in den Einstellungen – nur entsteht keine Lupe erst beim Export („Premium“-Automatik):
         Exportiert wird, was beim Bearbeiten zu sehen ist."""
@@ -225,6 +292,22 @@ class Controller:
                     l, t, r, b = click["rect"]
                     click["rect"] = [l + dx, t + dy, r + dx, b + dy]
                 s["click"] = click
+        if "shape" in change:
+            s["shapes"] = self._shaped(s, change["shape"], img.size, off)
+        if "crop" in change:
+            box = change["crop"]
+            if box is None:
+                s.pop("zoom", None)
+            elif box == "auto":
+                s["zoom"] = self._auto_zoom(s) or s.get("zoom")
+                if not s["zoom"]:
+                    del s["zoom"]
+            else:
+                xs = sorted(min(max(float(v), 0), img.width) for v in box[0::2])
+                ys = sorted(min(max(float(v), 0), img.height) for v in box[1::2])
+                if xs[1] - xs[0] >= 40 and ys[1] - ys[0] >= 40:
+                    s["zoom"] = [round(xs[0]) + off[0], round(ys[0]) + off[1],
+                                 round(xs[1]) + off[0], round(ys[1]) + off[1]]
         if "redact" in change:
             s["redact"] = self._redacted(s, change["redact"], img.size, off)
         if "loupe" in change:
@@ -276,7 +359,12 @@ class Controller:
             if preview:
                 return self._frame(new, self._number(i))
             self.guide.snapshot()
-            self.guide.steps[i].update({k: new[k] for k in ("click", "loupe", "redact") if k in new})
+            step = self.guide.steps[i]
+            for k in ("click", "loupe", "redact", "shapes", "zoom"):
+                if k in new:
+                    step[k] = new[k]
+                else:
+                    step.pop(k, None)            # z. B. „Ganzes Bild“
             return self.view()
 
     def set_mark(self, i, key, value):
@@ -332,13 +420,13 @@ class Controller:
                     areas.append({"index": k, "box": [left, top, right, bottom], "mode": r.get("mode", "pixel"),
                                   "auto": r.get("auto")})
             return {"src": data_url(img, box), "w": img.width, "h": img.height, "marker": self._marker(s, off),
-                    "redact": areas, "loupe": dict(zip(("px", "py", "x", "y", "r", "zoom", "aspect", "shape", "beam"), geo)) if geo else None}
+                    "redact": areas, "shapes": self._shape_handles(s, off, img.size), "loupe": dict(zip(("px", "py", "x", "y", "r", "zoom", "aspect", "shape", "beam"), geo)) if geo else None}
         keys = sw.step_keys(s, self.s["ui_lang"])
         if not keys:
             return None
         img = sw.keycaps_image(keys, s.get("count", 1), 64)
         return {"src": data_url(img, box), "w": img.width, "h": img.height, "marker": None, "loupe": None,
-                "redact": []}
+                "redact": [], "shapes": []}
 
     def _picture_key(self, s, n):
         brand = self._brand()
@@ -361,6 +449,9 @@ class Controller:
         return {"text": s["title"] if section else sw.describe(s, self.s["ui_lang"]),
                 "thumb": None if section else self._thumb(s, n, key), "key": key, "section": section,
                 "showImage": sw.show_image(s), "hasImage": not section, "clickable": bool(s.get("click")),
+                "zoomed": bool(s.get("zoom")), "canAutoZoom": not section and bool(self._auto_zoom(s)),
+                "shapes": [{"t": x["t"], "text": x.get("text", ""), "label": x.get("label") or {}}
+                           for x in s.get("shapes") or []],
                 "ownStyle": s.get("click_style"), "color": marks["mark_color"], "plain": marks["mark_plain"],
                 "loupe": {"zoom": lp[1], "shape": own.get("shape", "circle"),
                           "beam": own.get("beam", sw.LOUPE_BEAM)} if lp else None}
@@ -375,7 +466,8 @@ class Controller:
             return {"recording": self.recording, "title": self.title, "error": self.error,
                     "stopKey": " + ".join(sw.hotkey_parts(self.s["hotkey_stop"], self.s["ui_lang"])),
                     "canUndo": not self.recorder and bool(self.guide.undo_stack),
-                    "markStyle": self.s["click_style"], "steps": views}
+                    "markStyle": self.s["click_style"], "steps": views,
+                    "langs": [[l, sw.LANG_NAMES[l]] for l in sorted(sw.LANGS, key=lambda l: l != self.s["ui_lang"])]}
 
     def image(self, i):
         with self._lock:

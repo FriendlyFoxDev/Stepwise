@@ -81,6 +81,11 @@ details.marks .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.gr
 details.marks .line{display:flex;align-items:center;gap:6px;margin-top:10px}details.marks .line .label{width:76px;margin:0}
 .group details.marks .line button{border:1px solid var(--line)}.group details.marks .line button.on{border-color:var(--a)}
 .group details.marks .line button.swatch{width:26px;height:26px;padding:0;border-radius:50%;border:1px solid #8886}.group details.marks .line button.swatch.on{box-shadow:0 0 0 2px var(--solid),0 0 0 4px var(--a)}
+.canvas .ring.on{stroke:var(--a);stroke-dasharray:6 5}.canvas line.ring:not(.on){stroke:transparent}
+/* Pfeil: nur ein durchsichtiger Schein, ein gestrichelter 18er-Strich würde ihn verdecken */
+.canvas line.ring.on,.canvas [data-k]:hover line.ring,.canvas [data-k]:focus-visible line.ring{stroke-dasharray:none;stroke-opacity:.28}
+details.marks.more>div{width:200px;display:grid}.group details.more>div button{text-align:left}
+.group.shape input[type=text]{width:170px;padding:6px 10px;font-size:13px}.group.shape{flex-wrap:wrap}
 details.marks input[type=color]{width:34px;height:28px;padding:0;border:0;background:none;cursor:pointer}
 </style>
 <div id="app"></div>
@@ -88,7 +93,12 @@ details.marks input[type=color]{width:34px;height:28px;padding:0;border:0;backgr
 <script>
 let data={steps:[]}, view='start', shown='', sel=0, opts=null, result=null, problem='', busy=false;
 let samples={}, markScope='all', pickerOpen=false, drag=null, current=null, previewBusy=false, previewNext=null;
-let armed=null;                 // 'black' | 'pixel': als Nächstes wird ein Bereich aufgezogen
+let armed=null;                 // Werkzeug, das als Nächstes im Bild benutzt wird (siehe HINTS)
+let selShape=null;              // ausgewählte Markierung (Nummer in step.shapes)
+const HINTS={black:'Jetzt im Bild einen Bereich aufziehen.',pixel:'Jetzt im Bild einen Bereich aufziehen.',
+  crop:'Jetzt den Teil des Bildes aufziehen, der übrig bleiben soll.',arrow:'Jetzt den Pfeil aufziehen, die Spitze entsteht am Ende.',
+  text:'Jetzt auf die Stelle für das Textschild klicken.',num:'Jetzt auf die Stelle für die Nummer klicken.'};
+const SHAPES={arrow:'Pfeil',text:'Textschild',num:'Nummer'};
 const COLORS=[['','Standard'],['#1d6fd1','Blau'],['#12a150','Grün'],['#ffc400','Gelb'],['#17162b','Schwarz'],['#ffffff','Weiß']];
 const MARKS={ring:'Leuchtring',spotlight:'Spotlight',cursor:'Mauszeiger',number:'Nummer',frame:'Rahmen',none:'Keine',classic:'Klassisch'};
 // el(): Texte aus der Aufnahme landen nur als textContent im Dokument, nie als HTML
@@ -118,7 +128,7 @@ function patch(){
 }
 async function act(call){await flush();await send(call);render()}
 const hideToast=()=>{document.getElementById('toast').hidden=true};
-function undo(){hideToast();return act(()=>pywebview.api.undo())}
+function undo(){hideToast();selShape=null;return act(()=>pywebview.api.undo())}
 function toast(message){
   const t=document.getElementById('toast');
   t.querySelector('span').textContent=message;t.hidden=false;
@@ -157,8 +167,8 @@ async function record(){
   data.recording=true;hideToast();
   await pywebview.api.start();
 }
-async function pick(i){await flush();sel=i;armed=null;render()}
-async function go(v){await flush();hideToast();armed=null;view=v;render()}
+async function pick(i){await flush();sel=i;armed=null;selShape=null;render()}
+async function go(v){await flush();hideToast();armed=null;selShape=null;view=v;render()}
 
 function startView(){
   return el('div',{className:'start'},
@@ -213,6 +223,26 @@ function handles(i,f){
     for(const e of [move,size,del])e.setAttribute('data-n',n);
     g.append(move);top.push(size,del);
   });
+  f.shapes.forEach((m,n)=>{
+    const on=m.index==selShape, name=SHAPES[m.t], parts=[];
+    const outline=el=>{el.setAttribute('class',on?'ring on':'ring');return el};
+    let corner;
+    if(m.t=='arrow'){
+      const [x0,y0]=m.p1,[x1,y1]=m.p2;
+      parts.push(grip('shape',name+' ziehen',x0,y0,outline(sv('line',{x2:x1-x0,y2:y1-y0,'stroke-width':18*u,'stroke-linecap':'round'}))));
+      parts.push(button('p1','Anfang ziehen',x0,y0),button('p2','Spitze ziehen',x1,y1));
+      corner=[(x0+x1)/2,(y0+y1)/2-22*u];
+    }else if(m.t=='text'){
+      parts.push(grip('shape',name+' ziehen',...m.pt,outline(sv('rect',{width:m.size[0],height:m.size[1],rx:m.size[1]/3,'stroke-width':2*u}))));
+      corner=[m.pt[0]+m.size[0],m.pt[1]];
+    }else{
+      parts.push(grip('shape',name+' '+m.n+' ziehen',...m.pt,outline(sv('circle',{r:m.r+3*u,'stroke-width':2*u}))));
+      corner=[m.pt[0]+m.r,m.pt[1]-m.r];
+    }
+    const del=button('shaperemove',name+' entfernen',...corner,`M${-4*u} ${-4*u}L${4*u} ${4*u}M${4*u} ${-4*u}L${-4*u} ${4*u}`);
+    for(const e of [...parts,del])e.setAttribute('data-n',n);
+    g.append(...parts);top.push(del);
+  });
   if(f.marker)g.append(grip('mark','Klickmarke ziehen',...f.marker,area(26*u)));
   if(l){
     const [w,h]=half(l), x=4*u, [cx,cy]=l.shape=='rect'?[w,h]:[w*.71,h*.71];
@@ -257,7 +287,41 @@ function reshape(f,shape){
   else{l.r=clamp(l.r*1.8,40,m*.31);l.aspect=1}
   fit(f);
 }
-const changeOf=(f,k,n)=>k=='mark'?{marker:f.marker}:k.startsWith('box')?{redact:f.redact[n]}:{loupe:f.loupe};
+const isShape=k=>k=='shape'||k=='p1'||k=='p2'||k=='shaperemove';
+const changeOf=(f,k,n)=>k=='mark'?{marker:f.marker}:k.startsWith('box')?{redact:f.redact[n]}
+  :isShape(k)?{shape:{index:f.shapes[n].index,shape:f.shapes[n]}}:{loupe:f.loupe};
+const shapeOrigin=(m,k)=>k=='p2'?m.p2:m.t=='arrow'?m.p1:m.pt;
+// Markierung als Ganzes verschieben bzw. ein Pfeilende ziehen
+function placeShape(f,k,n,x,y){
+  const m=f.shapes[n], at=[clamp(x,0,f.w),clamp(y,0,f.h)];
+  if(m.t!='arrow')m.pt=at;
+  else if(k=='shape'){
+    const dx=at[0]-m.p1[0], dy=at[1]-m.p1[1];
+    m.p2=[clamp(m.p2[0]+dx,0,f.w),clamp(m.p2[1]+dy,0,f.h)];m.p1=at;
+  }else m[k]=at;
+}
+async function removeShape(i,index){
+  const name=SHAPES[data.steps[i].shapes[index]?.t]||'Markierung';
+  selShape=null;
+  await commit(i,{shape:{index,shape:null}});
+  toast(name+' entfernt');
+}
+// Was beim Aufziehen bzw. Klicken mit einem Werkzeug entsteht
+function drawn(tool,from,to){
+  if(tool=='black'||tool=='pixel')return {redact:{index:null,mode:tool,box:[...from,...to]}};
+  if(tool=='crop')return {crop:[...from,...to]};
+  const shape=tool=='arrow'?{t:tool,p1:from,p2:to}:tool=='text'?{t:tool,pt:to,text:'Text'}:{t:tool,pt:to,label:{}};
+  return {shape:{index:null,shape}};
+}
+const isClickTool=t=>t=='text'||t=='num';
+async function finish(i,change){
+  if(change.shape){
+    const index=data.steps[i].shapes.length;
+    selShape=change.shape.shape.t=='arrow'?null:index;      // gleich beschriften
+    await commit(i,change);
+    const input=document.querySelector('.shape input');input?.focus();input?.select();
+  }else await commit(i,change);
+}
 // Bereich n verschieben (Ecke oben links nach x,y) oder an der Ecke unten rechts ziehen
 function placeBox(f,k,n,x,y){
   const [x0,y0,x1,y1]=f.redact[n].box, w=x1-x0, h=y1-y0;
@@ -271,10 +335,11 @@ async function removeArea(i,f,n){
 }
 // Werkzeug an-/ausschalten. Per Tastatur ausgelöst entsteht gleich ein Bereich in der Bildmitte.
 async function arm(e,i,mode){
-  armed=armed==mode?null:mode;
+  armed=armed==mode?null:mode;selShape=null;
   if(armed&&e.detail==0&&current){
     const {w,h}=current.frame;armed=null;
-    return commit(i,{redact:{index:null,mode,box:[w*.4,h*.45,w*.6,h*.55]}});
+    const box=mode=='crop'?[w*.1,h*.1,w*.9,h*.9]:isClickTool(mode)?[w*.5,h*.5,w*.5,h*.5]:[w*.4,h*.45,w*.6,h*.55];
+    return finish(i,drawn(mode,box.slice(0,2),box.slice(2)));
   }
   render();
 }
@@ -307,14 +372,17 @@ function picture(i,original,alt){
     if(e.button)return;
     if(armed){                                    // neuen Bereich aufziehen, auch über anderen Anfassern
       e.preventDefault();
-      drag={k:'draw',from:inside(point(e)),mode:armed,box:null};
+      const from=inside(point(e));
+      drag={k:'draw',from,to:from,mode:armed};
       return svg.setPointerCapture(e.pointerId);
     }
-    const target=e.target.closest('[data-k]'), k=target?.dataset.k, n=+target?.dataset.n; if(!k)return;
-    e.preventDefault();
+    const target=e.target.closest('[data-k]'), k=target?.dataset.k, n=+target?.dataset.n;
+    if(!k){if(selShape!=null){selShape=null;render()}return}
+    e.preventDefault();target.focus();
     if(k=='remove')return commit(i,{loupe:null});
+    if(k=='shaperemove')return removeShape(i,f.shapes[n].index);
     if(k=='boxremove')return removeArea(i,f,n);
-    const p=point(e), o=k=='size'?[p.x,p.y]:k=='box'?f.redact[n].box:k=='boxsize'?f.redact[n].box.slice(2):origin(f,k);
+    const p=point(e), o=isShape(k)?shapeOrigin(f.shapes[n],k):k=='size'?[p.x,p.y]:k=='box'?f.redact[n].box:k=='boxsize'?f.redact[n].box.slice(2):origin(f,k);
     drag={k,n,dx:p.x-o[0],dy:p.y-o[1],moved:false};
     svg.setPointerCapture(e.pointerId);
   };
@@ -322,10 +390,16 @@ function picture(i,original,alt){
     if(!drag)return;
     const p=point(e);
     if(drag.k=='draw'){
-      drag.box=[...drag.from,...inside(p)];
-      return preview(i,{redact:{index:null,mode:drag.mode,box:drag.box}});
+      drag.to=inside(p);
+      if(isClickTool(drag.mode))return;
+      if(drag.mode!='crop')return preview(i,drawn(drag.mode,drag.from,drag.to));
+      const [x0,y0]=drag.from,[x1,y1]=drag.to;        // Zuschneiden: alles außerhalb abdunkeln
+      svg.querySelector('.cut')?.remove();
+      return svg.append(sv('path',{class:'cut','fill-rule':'evenodd',fill:'#000a',stroke:'#fff','stroke-width':Math.max(f.w,f.h)/400,
+        d:`M0 0H${f.w}V${f.h}H0ZM${x0} ${y0}H${x1}V${y1}H${x0}Z`}));
     }
-    if(drag.k.startsWith('box'))placeBox(f,drag.k,drag.n,p.x-drag.dx,p.y-drag.dy);
+    if(isShape(drag.k))placeShape(f,drag.k,drag.n,p.x-drag.dx,p.y-drag.dy);
+    else if(drag.k.startsWith('box'))placeBox(f,drag.k,drag.n,p.x-drag.dx,p.y-drag.dy);
     else place(f,drag.k,p.x-drag.dx,p.y-drag.dy);
     drag.moved=true;redraw();
     current={i,frame:{...f,src:current.frame.src}};
@@ -335,13 +409,30 @@ function picture(i,original,alt){
     const d=drag;drag=null;
     if(d?.k=='draw'){
       armed=null;
-      return d.box?commit(i,{redact:{index:null,mode:d.mode,box:d.box}}):render();
+      const dragged=Math.abs(d.to[0]-d.from[0])+Math.abs(d.to[1]-d.from[1])>=8;
+      return isClickTool(d.mode)||dragged?finish(i,drawn(d.mode,d.from,d.to)):render();
+    }
+    if(d&&isShape(d.k)){
+      selShape=f.shapes[d.n].index;
+      return d.moved?commit(i,changeOf(f,d.k,d.n)):render();
     }
     if(d?.moved)commit(i,changeOf(f,d.k,d.n));
   };
   svg.onkeydown=async e=>{
     const target=e.target.closest('[data-k]'), k=target?.dataset.k, n=+target?.dataset.n; if(!k)return;
     const move={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if(isShape(k)){
+      if(!(e.key=='Delete'||e.key=='Enter'||move))return;
+      e.preventDefault();e.stopPropagation();
+      const index=f.shapes[n].index;
+      if(e.key=='Delete'||(k=='shaperemove'&&e.key=='Enter'))return removeShape(i,index);
+      selShape=index;
+      if(e.key=='Enter')return render();
+      const d=Math.max(f.w,f.h)/100, o=shapeOrigin(f.shapes[n],k);
+      placeShape(f,k,n,o[0]+move[0]*d,o[1]+move[1]*d);
+      await commit(i,changeOf(f,k,n));
+      return document.querySelector(`.canvas [data-k=${k}][data-n="${n}"]`)?.focus();
+    }
     if(k.startsWith('box')){
       if(!(e.key=='Delete'||(k=='boxremove'?e.key=='Enter':move)))return;
       e.preventDefault();e.stopPropagation();
@@ -391,6 +482,36 @@ function markPicker(s,i){
         pill(!s.plain,'Auffällig',()=>set('mark_plain',false),'Mit Leuchten und Verlauf.'),
         pill(s.plain,'Schlicht',()=>set('mark_plain',true),'Nur die Form, ohne Leuchten und Wellen.')),
       el('div',{className:'line'},el('span',{className:'label'},'Farbe'),...COLORS.map(swatch),custom)));
+}
+function moreMenu(s,i){
+  const item=(label,tip,onclick)=>el('button',{title:tip,onclick},label);
+  const use=(mode,label,tip)=>item(label,tip,e=>arm(e,i,mode));
+  return el('details',{className:'marks more'},
+    el('summary',{title:'Zuschneiden, Pfeil, Textschild und Nummern.'},'Mehr ▾'),
+    el('div',{},
+      use('crop','Zuschneiden','Nur einen Teil des Bildes zeigen.'),
+      s.canAutoZoom?item('Auf Klick zoomen','Schneidet automatisch rund um die geklickte Stelle zu.',()=>commit(i,{crop:'auto'})):null,
+      s.zoomed?item('Ganzes Bild','Hebt Zuschnitt und Zoom wieder auf.',()=>commit(i,{crop:null})):null,
+      use('arrow','Pfeil','Zeigt auf eine Stelle.'),
+      use('text','Textschild','Kurzer Hinweis direkt im Bild.'),
+      use('num','Nummer','Nummerierte Stelle, unter dem Bild erklärt.')));
+}
+function shapeTools(s,i){
+  const m=s.shapes[selShape]; if(!m)return null;
+  const index=selShape;
+  // Änderungen gelten sofort beim Verlassen des Felds oder mit Enter
+  const save=change=>{
+    const shown=current?.frame.shapes.find(x=>x.index==index); if(!shown)return;
+    return commit(i,{shape:{index,shape:{...shown,...change}}});
+  };
+  const field=(value,label,onchange)=>el('input',{type:'text',value,ariaLabel:label,placeholder:label,onchange,
+    onkeydown:e=>{if(e.key=='Enter')e.target.blur()}});
+  const label={...m.label};
+  return el('div',{className:'group shape'},el('em',{},SHAPES[m.t]),
+    m.t=='text'?field(m.text,'Text im Schild',e=>save({text:e.target.value})):null,
+    ...(m.t=='num'?data.langs.map(([code,name])=>field(label[code]||'','Erklärung '+name,
+      e=>{label[code]=e.target.value;save({label})})):[]),
+    tool('Entfernen','Diese Markierung aus dem Bild nehmen.',()=>removeShape(i,index),{className:'danger'}));
 }
 function loupeTools(s,i){
   // geänderte Lupe auf Basis des angezeigten Bildes; null, solange es noch lädt
@@ -465,7 +586,9 @@ function editView(){
       ...(s.showImage&&s.hasImage?[['black','Schwärzen','Macht eine Stelle unlesbar (schwarzer Balken). Danach im Bild aufziehen.'],
         ['pixel','Verpixeln','Macht eine Stelle unlesbar (Mosaik). Danach im Bild aufziehen.']].map(([mode,label,tip])=>
           tool(label,tip,e=>arm(e,i,mode),{className:armed==mode?'on':'',ariaPressed:String(armed==mode)})):[]),
-      s.showImage&&s.clickable?markPicker(s,i):null),
+      s.showImage&&s.clickable?markPicker(s,i):null,
+      s.showImage&&s.hasImage?moreMenu(s,i):null),
+    s.showImage?shapeTools(s,i):null,
     s.showImage&&s.loupe?loupeTools(s,i):null,
     el('div',{className:'group'},el('em',{},'Schritt'),
       s.section?null:tool('Mit vorherigem zusammenführen','Beide Texte werden verbunden, dieses Bild bleibt.',
@@ -473,7 +596,7 @@ function editView(){
       tool('Löschen','Entfernt Text und Bild. Rückgängig ist möglich.',remove,{className:'danger'})));
   const canvas=el('div',{className:'canvas'});
   showPicture(canvas);
-  const hint=armed?el('div',{className:'tip',role:'status'},'Jetzt im Bild einen Bereich aufziehen. Abbrechen mit Esc.'):null;
+  const hint=armed?el('div',{className:'tip',role:'status'},HINTS[armed]+' Abbrechen mit Esc.'):null;
   return el('div',{className:'editor'},list,el('div',{className:'card stage'},text,toolbar,hint,canvas));
 }
 async function toExport(){
@@ -534,7 +657,8 @@ function render(){
 }
 addEventListener('keydown',e=>{
   if(view!='edit'||e.target.isContentEditable||e.target.tagName=='INPUT')return;   // im Textfeld gilt dessen eigenes Strg+Z
-  if(e.key=='Escape'&&armed){armed=null;return render()}
+  if(e.key=='Escape'&&(armed||selShape!=null)){armed=null;selShape=null;return render()}
+  if(e.key=='Delete'&&selShape!=null){e.preventDefault();return removeShape(sel,selShape)}
   if(e.ctrlKey&&e.key.toLowerCase()=='z'){e.preventDefault();if(data.canUndo)undo()}
   if(e.key=='Delete'&&data.steps.length){e.preventDefault();remove()}
 });
@@ -542,8 +666,11 @@ addEventListener('keydown',e=>{
 addEventListener('pywebviewready',async()=>{await refresh();if(data.steps.length){view='edit';render()}});
 // Klick daneben schließt die Auswahl
 addEventListener('click',e=>{
-  const d=document.querySelector('details.marks');
-  if(d&&e.target.isConnected&&!d.contains(e.target)){pickerOpen=false;d.open=false}
+  if(!e.target.isConnected)return;
+  for(const d of document.querySelectorAll('details.marks'))if(d.open&&!d.contains(e.target)){
+    if(!d.classList.contains('more'))pickerOpen=false;
+    d.open=false;
+  }
 });
 </script>
 </html>

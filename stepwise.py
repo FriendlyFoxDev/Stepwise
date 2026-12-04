@@ -1484,16 +1484,23 @@ def draw_arrow(img, p1, p2, color):
     d.ellipse([p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r], fill=color, outline=(255, 255, 255), width=2)
 
 
+def label_box(size, pt, text):
+    """Lage eines Textschilds in einem Bild der Größe size: (x, y, Breite, Höhe, Schrift)."""
+    fs = max(16, min(size) // 26)
+    font = _mark_font(fs)
+    w = font.getlength(text) + 2 * fs * 0.55
+    h = fs * 1.5
+    return min(max(pt[0], 4), size[0] - w - 4), min(max(pt[1], 4), size[1] - h - 4), w, h, font
+
+
+def marker_radius(size):
+    return max(16, min(size) // 28)
+
+
 def draw_label(img, pt, text, color):
     """Textmarke: farbiges Schild mit weißer Schrift."""
     d = ImageDraw.Draw(img)
-    size = max(16, min(img.size) // 26)
-    font = _mark_font(size)
-    pad = size * 0.55
-    w = font.getlength(text) + 2 * pad
-    h = size * 1.5
-    x = min(max(pt[0], 4), img.width - w - 4)
-    y = min(max(pt[1], 4), img.height - h - 4)
+    x, y, w, h, font = label_box(img.size, pt, text)
     d.rounded_rectangle([x + 2, y + 3, x + w + 2, y + h + 3], radius=h / 3, fill=(0, 0, 0))
     d.rounded_rectangle([x, y, x + w, y + h], radius=h / 3, fill=color, outline=(255, 255, 255), width=2)
     d.text((x + w / 2, y + h / 2), text, font=font, fill=(255, 255, 255), anchor="mm")
@@ -1502,7 +1509,7 @@ def draw_label(img, pt, text, color):
 def draw_marker(img, pt, n, color):
     """Nummerierter Kreis als Markierung."""
     d = ImageDraw.Draw(img)
-    r = max(16, min(img.size) // 28)
+    r = marker_radius(img.size)
     x, y = pt
     d.ellipse([x - r - 2, y - r - 2, x + r + 2, y + r + 2], fill=(255, 255, 255))
     d.ellipse([x - r, y - r, x + r, y + r], fill=color)
@@ -4548,7 +4555,13 @@ def export_gif(path, steps, title, lang, style, brand=None, doc=None, width=1280
             d.text((130, y), line, font=fd, fill=(31, 31, 35))
             y += fd.size + 6
         d.text((130, BAR - 30), step_details(st, lang), font=f_det, fill=(120, 120, 128), anchor="ls")
-        area = (30, BAR + 24, W - 60, H - BAR - 48)
+        legend = legend_items(st, lang) if show_image(st) else []
+        area = (30, BAR + 24, W - 60, H - BAR - 48 - 34 * len(legend))
+        for k, (num, text) in enumerate(legend):
+            ly = H - 24 - 34 * (len(legend) - k) + 17
+            d.ellipse([40, ly - 14, 68, ly + 14], fill=color)
+            d.text((54, ly), str(num), font=f_det, fill=on, anchor="mm")
+            d.text((82, ly), wrap_px(text, f_det, W - 130, 1)[0], font=f_det, fill=(31, 31, 35), anchor="lm")
         pic = None
         if show_image(st):
             data, *_ = doc_image(st, style, brand, False, n)

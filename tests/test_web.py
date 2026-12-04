@@ -303,6 +303,73 @@ class Redaction(unittest.TestCase):
             self.area(index=0, box=None)
 
 
+@mock.patch.object(sw, "save_settings", lambda s: None)
+class CropAndShapes(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.c = web.Controller(dict(SETTINGS, auto_clean=False, auto_title=False), ClickRecorder)
+        self.c.folder = self.tmp.name
+        self.c.start()
+        self.c.listen()
+        self.c.stop()
+
+    def change(self, **change):
+        self.c.adjust(0, change, False)
+        return self.c.image(0)
+
+    def shape(self, index=None, **shape):
+        return self.change(shape={"index": index, "shape": shape or None})["shapes"]
+
+    def test_crop_and_whole_image(self):
+        before = self.c.image(0)                            # Aufnahme ist schon gezoomt: 700 x 460
+        self.assertEqual((before["w"], before["h"]), (700, 460))
+        cut = self.change(crop=[400, 300, 100, 50])
+        self.assertEqual((cut["w"], cut["h"]), (300, 250))
+        self.assertEqual(self.c.guide.steps[0]["zoom"], [120, 70, 420, 320])
+        self.assertEqual(self.change(crop=[0, 0, 10, 10])["w"], 300)       # zu klein: unverändert
+        self.assertEqual(self.change(crop=None)["w"], 800)
+        self.assertNotIn("zoom", self.c.guide.steps[0])
+        self.assertFalse(self.c.view()["steps"][0]["zoomed"])
+        self.c.undo()
+        self.assertEqual(self.c.image(0)["w"], 300)
+
+    def test_shapes_add_move_edit_remove(self):
+        self.assertEqual(self.shape(t="arrow", p1=[10, 10], p2=[200, 100])[0]["p2"], [200, 100])
+        self.assertEqual(self.shape(t="text", pt=[300, 200], text="Hier")[1]["text"], "Hier")
+        marks = self.shape(t="num", pt=[400, 300], label={})
+        self.assertEqual((len(marks), marks[2]["n"]), (3, 1))
+        self.assertEqual(self.c.guide.steps[0]["shapes"][0]["p1"], [30, 30])      # Bild- statt Anzeigekoordinaten
+        moved = self.shape(2, pt=[50, 60], label={"de": "Knopf", "en": "Button", "ro": " "})
+        self.assertEqual((moved[2]["pt"], moved[2]["label"]), ([50, 60], {"de": "Knopf", "en": "Button"}))
+        step = self.c.guide.steps[0]
+        self.assertEqual(sw.legend_items(step, "en"), [(1, "Button")])
+        self.assertEqual(self.shape(1, pt=[300, 200], text="  ")[1]["text"], "Text")
+        self.assertEqual([m["t"] for m in self.shape(0)], ["text", "num"])
+        self.assertEqual(len(self.shape(9)), 2)
+        self.assertEqual(len(self.shape(t="arrow", p1=[5, 5], p2=[6, 6])), 2)    # versehentlicher Klick
+
+    def test_legend_is_in_every_export_in_its_language(self):
+        self.shape(t="num", pt=[400, 300], label={"de": "Zauberwort", "en": "Magicword"})
+        for style in ("simple", "modern", "premium"):
+            for fmt in ("html", "md", "docx", "pptx", "pdf", "gif"):
+                for lang, word in (("de", b"Zauberwort"), ("en", b"Magicword")):
+                    folder = tempfile.mkdtemp(dir=self.tmp.name)
+                    self.c.folder = folder
+                    with mock.patch.object(sw, "legend_items", wraps=sw.legend_items) as asked:
+                        sw._DOC_IMG_CACHE.clear()
+                        self.assertEqual(self.c.export([fmt], [lang], style, "T")["failed"], [])
+                    self.assertTrue(asked.called, (fmt, style))
+                    if fmt in ("html", "md", "docx", "pptx"):
+                        data = b""
+                        with open(self.c.exported[0], "rb") as f:
+                            data = f.read()
+                        if data[:2] == b"PK":
+                            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                                data = b"".join(z.read(n) for n in z.namelist() if n.endswith(".xml"))
+                        self.assertIn(word, data, (fmt, style, lang))
+
+
 @mock.patch.object(sw, "save_settings", lambda s: None)       # echte Einstellungen nicht anfassen
 class Export(unittest.TestCase):
     def setUp(self):
