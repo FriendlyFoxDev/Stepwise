@@ -7,6 +7,7 @@ import io
 import json
 import os
 import queue
+import re
 import shutil
 import sys
 import threading
@@ -18,6 +19,25 @@ import stepwise as sw          # zuerst: setzt die DPI-Einstellung, bevor ein Fe
 from PIL import Image, ImageDraw
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+with open(os.path.join(WEB, "i18n.json"), encoding="utf-8") as _f:
+    I18N = json.load(_f)                 # {deutscher Text: [englisch, rumänisch]}
+
+BOOL_SETTINGS = ("record_text", "all_monitors", "record_scroll", "show_overlay", "sounds", "mark_plain") + sw.AUTO_KEYS
+CHOICES = {"ui_lang": sw.LANGS, "appearance": ("system", "light", "dark"), "hide_mode": ("minimize", "hide"),
+           "capture_mode": sw.CAPTURE_MODES, "desc_tone": ("formal", "informal", "protocol"),
+           "click_style": sw.CLICK_STYLES, "loupe_mode": ("all", "off")}
+RANGES = {"loupe_zoom": (1.5, 5.0), "loupe_size": (0.2, 0.6)}
+# Texte der Einstellungsseite, die es schon dreisprachig in stepwise.py gibt
+SETTING_TEXTS = ("s_title tab_general tab_rec tab_auto tab_docs tab_store s_lang_hdr s_ui_lang s_look_hdr s_appearance "
+                 "ap_light ap_dark ap_system s_hk_hdr s_hk_stop s_hk_pause s_hk_note s_hk_shot s_change hk_prompt "
+                 "hk_esc hk_invalid hk_same s_rec_hdr s_on_start s_minimize s_hide s_capture s_capture_sub cap_window "
+                 "cap_screen cap_click s_monitors s_monitors_sub s_text s_text_sub s_scroll s_scroll_sub s_overlay "
+                 "s_sounds s_auto_hdr s_text_hdr s_tone s_tone_sub tone_formal tone_informal tone_protocol s_click "
+                 "s_click_sub s_brand_hdr s_color s_color_sub s_logo s_logo_sub no_logo s_loupe_hdr s_loupe_mode "
+                 "lm_all lm_off s_loupe_zoom s_loupe_size s_store_hdr s_export_dir s_export_dir_sub s_ask_each "
+                 "s_central_hdr s_central s_central_sub s_not_set s_central_make s_central_make_sub b_save_as "
+                 "s_central_active b_reset b_choose b_remove").split() \
+    + ["ck_" + k for k in sw.CLICK_STYLES] + [v + e for v in sw.AUTO_LABELS.values() for e in ("", "_sub")]
 
 
 def data_url(img, box=None):
@@ -68,6 +88,126 @@ class Controller:
     def count(self):
         return len(self._rec_steps if self.recorder else self.guide.steps)
 
+    def t(self, text, **values):
+        """Oberflächentext in der gewählten Sprache."""
+        lang = self.s.get("ui_lang", "de")
+        if lang != "de" and text in I18N:
+            text = I18N[text][lang == "ro"]
+        return text.format(**values) if values else text
+
+    def ui(self):
+        """Sprache, Übersetzungen und Hell/Dunkel für die Seite."""
+        lang = self.s["ui_lang"]
+        return {"lang": lang, "theme": self.s.get("appearance", "system"),
+                "texts": {} if lang == "de" else {k: v[lang == "ro"] for k, v in I18N.items()}}
+
+    # ── Einstellungen ──
+    def settings_view(self, error=""):
+        s, lang = self.s, self.s["ui_lang"]
+        central = s.get("_central")
+        logo = sw.resolve_logo(s.get("logo"))
+        preview = None
+        if logo:
+            try:
+                preview = data_url(Image.open(logo).convert("RGBA"), (240, 80))
+            except Exception:
+                sw.log(traceback.format_exc())
+        return {"values": {k: s[k] for k in (*BOOL_SETTINGS, *CHOICES, *RANGES, "brand_color", "mark_color",
+                                             "export_dir", "central_file")},
+                "hotkeys": [[k, " + ".join(sw.hotkey_parts(s[k], lang))] for k in sw.HOTKEYS],
+                "autoKeys": [[k, sw.AUTO_LABELS[k]] for k in sw.AUTO_KEYS],
+                "logo": preview, "locked": central["keys"] if central else [],
+                "centralPath": central["path"] if central else "",
+                "langs": [[l, sw.LANG_NAMES[l]] for l in sw.LANGS],
+                "T": {k: sw.UI[lang].get(k, k) for k in SETTING_TEXTS}, "error": error}
+
+    def _apply_settings(self):
+        """Speichern und neu laden: zentrale Vorgaben gelten sofort wieder."""
+        sw.save_settings(self.s)
+        fresh = sw.load_settings()
+        self.s.clear()
+        self.s.update(fresh)
+        sw.set_tone(self.s.get("desc_tone"))
+        self.folder = os.path.expandvars(os.path.expanduser(self.s.get("export_dir") or "")) \
+            or self.s.get("last_dir") or sw.documents_dir()
+        self._pictures, self._covers = {}, {}
+
+    def _locked(self, key):
+        return key in (self.s.get("_central") or {}).get("keys", ())
+
+    def set_setting(self, key, value):
+        with self._lock:
+            if self.recording or self._locked(key):
+                return self.settings_view()
+            if key in BOOL_SETTINGS and isinstance(value, bool):
+                pass
+            elif key in CHOICES and value in CHOICES[key]:
+                pass
+            elif key in RANGES:
+                value = min(RANGES[key][1], max(RANGES[key][0], float(value)))
+            elif key == "brand_color" and (value == "" or sw.valid_color(value)):
+                value = value or sw.DEFAULT_BRAND
+            elif key == "mark_color" and (value == "" or sw.valid_color(value)):
+                value = sw.valid_color(value)
+            elif key in ("export_dir", "central_file", "logo") and value == "":
+                pass                                  # Pfade nur über die Dateiauswahl, hier nur leeren
+            else:
+                return self.settings_view()
+            self.s[key] = value
+            self._apply_settings()
+            return self.settings_view()
+
+    def set_hotkey(self, key, vk, mods):
+        """Neues Tastenkürzel: Windows-Tastencode und gedrückte Zusatztasten."""
+        with self._lock:
+            token = sw.vk_to_token(vk)
+            mods = set(mods) & set(sw.MODIFIERS)
+            if self.recording or key not in sw.HOTKEYS or token in sw.MODIFIERS or token is None:
+                return self.settings_view()
+            words = sw.UI[self.s["ui_lang"]]
+            if not (re.fullmatch(r"f\d{1,2}", token) or token in ("pause", "scrolllock")
+                    or mods & {"ctrl", "alt", "win"}):
+                return self.settings_view(words["hk_invalid"])
+            combo = mods | {token}
+            if any(set(self.s[k].split("+")) == combo for k in sw.HOTKEYS if k != key):
+                return self.settings_view(words["hk_same"])
+            self.s[key] = "+".join(sw.order_tokens(combo))
+            self._apply_settings()
+            return self.settings_view()
+
+    def set_path(self, kind, path):
+        """Gewähltes Logo, Exportordner oder zentrale Datei übernehmen."""
+        with self._lock:
+            if self.recording or self._locked(kind):
+                return self.settings_view()
+            if kind == "logo":
+                try:
+                    image = Image.open(path)
+                    image.load()
+                    image = image.convert("RGBA")
+                    image.thumbnail((900, 400), Image.LANCZOS)
+                    target = os.path.join(sw.settings_dir(), f"logo_{time.time_ns()}.png")
+                    image.save(target, "PNG")
+                except Exception as e:
+                    sw.log(traceback.format_exc())
+                    return self.settings_view(sw.UI[self.s["ui_lang"]]["logo_error"].format(err=e))
+                self.s["logo"] = target
+            elif kind in ("export_dir", "central_file"):
+                self.s[kind] = os.path.normpath(path)
+            else:
+                return self.settings_view()
+            self._apply_settings()
+            return self.settings_view()
+
+    def make_central(self, path):
+        """Aktuelle Einstellungen als zentrale Datei für alle speichern."""
+        try:
+            sw.write_central(path, self.s)
+        except Exception as e:
+            sw.log(traceback.format_exc())
+            return self.settings_view(str(e))
+        return self.settings_view()
+
     # ── Bibliothek: ein Ordner je Anleitung, automatisch gespeichert, nie von selbst gelöscht ──
     def _folder(self, gid):
         return os.path.join(self.library_dir, gid)
@@ -93,7 +233,7 @@ class Controller:
                 self.save_error = None
             except Exception as e:
                 sw.log(traceback.format_exc())
-                self.save_error = f"Die Anleitung konnte nicht gespeichert werden.\n{e}"
+                self.save_error = self.t("Die Anleitung konnte nicht gespeichert werden.") + f"\n{e}"
 
     def _show(self, guide, gid, title):
         """Eine andere Anleitung wird die geöffnete."""
@@ -138,7 +278,7 @@ class Controller:
                 project = sw.load_project(self._folder(gid))
             except Exception:
                 sw.log(traceback.format_exc())
-                self.error = "Diese Anleitung lässt sich nicht öffnen."
+                self.error = self.t("Diese Anleitung lässt sich nicht öffnen.")
                 return self.view()
             guide = sw.Guide()
             guide.load(project, saved=True)
@@ -174,7 +314,7 @@ class Controller:
             project = sw.load_project(path)
         except Exception:
             sw.log(traceback.format_exc())
-            self.error = f"„{os.path.basename(path)}“ lässt sich nicht öffnen."
+            self.error = self.t("„{name}“ lässt sich nicht öffnen.", name=os.path.basename(path))
             return self.view()
         self._join_scan()
         with self._lock:
@@ -414,7 +554,7 @@ class Controller:
     def add_section(self, pos):
         def change():
             if 0 <= pos <= len(self.guide.steps):
-                self.guide.add_section(pos, "Neuer Abschnitt")
+                self.guide.add_section(pos, self.t("Neuer Abschnitt"))
         return self._change(change)
 
     # ── Export ──
@@ -422,7 +562,7 @@ class Controller:
         """Auswahlmöglichkeiten, vorausgewählt wie beim letzten Mal."""
         formats = [[f, sw.FORMAT_LABELS[f], bool(self.s["formats"].get(f))] for f in sw.FORMATS]
         langs = [[l, sw.LANG_NAMES[l], l in self.s["export_langs"]] for l in sw.LANGS]
-        styles = [[k, name, k == self.s["doc_style"]] for k, name in
+        styles = [[k, self.t(name), k == self.s["doc_style"]] for k, name in
                   (("simple", "Einfach"), ("modern", "Modern"), ("premium", "Premium"))]
         return {"formats": formats, "langs": langs, "styles": styles, "folder": self.folder, "title": self.title}
 
@@ -430,9 +570,9 @@ class Controller:
         formats = [f for f in sw.FORMATS if f in formats]
         langs = [l for l in sw.LANGS if l in langs]
         if self.recording or not self.guide.steps:
-            return {"error": "Es gibt noch keine Schritte."}
+            return {"error": self.t("Es gibt noch keine Schritte.")}
         if not formats or not langs:
-            return {"error": "Bitte mindestens ein Format und eine Sprache wählen."}
+            return {"error": self.t("Bitte mindestens ein Format und eine Sprache wählen.")}
         if style not in ("simple", "modern", "premium"):
             style = "modern"
         self.title = title.strip()
@@ -444,7 +584,7 @@ class Controller:
         try:
             os.makedirs(self.folder, exist_ok=True)
         except OSError as e:
-            return {"error": f"Der Speicherort ist nicht nutzbar. Bitte einen anderen wählen.\n{e}"}
+            return {"error": self.t("Der Speicherort ist nicht nutzbar. Bitte einen anderen wählen.") + f"\n{e}"}
         name = f"{sw.file_stem(self.title, self.s['ui_lang'])} {dt.datetime.now():%Y-%m-%d %H-%M}"
         with self._lock:
             self.exported, errors = sw.export_guide(
@@ -814,10 +954,41 @@ class Api:
     def delete_guide(self, gid):
         return self._c.delete_guide(str(gid))
 
+    def ui(self):
+        return self._c.ui()
+
+    def settings(self):
+        return self._c.settings_view()
+
+    def set_setting(self, key, value):
+        return self._c.set_setting(str(key), value)
+
+    def set_hotkey(self, key, vk, mods):
+        return self._c.set_hotkey(str(key), int(vk), [str(m) for m in mods])
+
+    def choose_path(self, kind):
+        """Dateiauswahl für Logo, Exportordner, zentrale Datei bzw. „zentrale Datei speichern“."""
+        import webview
+        c, json_type = self._c, ("Stepwise JSON (*.json)",)
+        if kind == "export_dir":
+            picked = self._main.create_file_dialog(webview.FileDialog.FOLDER)
+        elif kind == "logo":
+            picked = self._main.create_file_dialog(webview.FileDialog.OPEN,
+                                                   file_types=("PNG JPG (*.png;*.jpg;*.jpeg)",))
+        elif kind == "central_file":
+            picked = self._main.create_file_dialog(webview.FileDialog.OPEN, file_types=json_type)
+        else:
+            picked = self._main.create_file_dialog(webview.FileDialog.SAVE, save_filename=sw.CENTRAL_NAME,
+                                                   file_types=json_type)
+        if not picked:
+            return c.settings_view()
+        path = picked if isinstance(picked, str) else picked[0]
+        return c.make_central(path) if kind == "central_save" else c.set_path(kind, path)
+
     def import_dialog(self):
         import webview
         picked = self._main.create_file_dialog(webview.FileDialog.OPEN, directory=sw.documents_dir(),
-                                               file_types=("Stepwise Anleitung (*.stepwise)",))
+                                               file_types=(self._c.t("Stepwise Anleitung") + " (*.stepwise)",))
         return self._c.import_file(picked[0]) if picked else None
 
     def set_title(self, title):
@@ -852,7 +1023,10 @@ class Api:
     def start(self, insert_at=None, replace=False):
         if not sw.IS_WIN or not self._c.start(None if insert_at is None else int(insert_at), bool(replace)):
             return
-        self._main.minimize()
+        if self._c.s.get("hide_mode") == "hide":
+            self._main.hide()
+        else:
+            self._main.minimize()
         self._minimized = True
         self._show_overlay()
         sw.beep("start", self._c.s["sounds"])
@@ -906,7 +1080,7 @@ class Api:
                 sw.user32.keybd_event(0x12, 0, 0, 0)         # kurzer Alt-Druck hebt die Fokus-Sperre auf
                 sw.user32.keybd_event(0x12, 0, 2, 0)
                 sw.user32.SetForegroundWindow(hwnd)
-                self._note.evaluate_js("reset()")
+                self._note.evaluate_js(f"reset({json.dumps(self._c.ui()['texts'])})")
             else:
                 self._note.hide()
                 if self._before_note:
@@ -925,7 +1099,7 @@ class Api:
             sw.user32.SetWindowLongW(hwnd, -20, ex | 0x08000000 | 0x00000080)   # NOACTIVATE | TOOLWINDOW
             keys = {k: " + ".join(sw.hotkey_parts(self._c.s["hotkey_" + k], self._c.s["ui_lang"]))
                     for k in ("stop", "pause", "note", "shot")}
-            self._overlay.evaluate_js(f"reset({json.dumps(keys)})")
+            self._overlay.evaluate_js(f"reset({json.dumps(keys)},{json.dumps(self._c.ui()['texts'])})")
             sw.user32.ShowWindow(hwnd, 4)                               # SW_SHOWNOACTIVATE
         except Exception:
             sw.log(traceback.format_exc())
@@ -941,6 +1115,7 @@ class Api:
             sw.beep("stop", self._c.s["sounds"])
         if self._minimized:
             self._minimized = False
+            self._main.show()
             self._main.restore()
         self._main.evaluate_js("refresh()")
 

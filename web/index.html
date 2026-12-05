@@ -4,7 +4,15 @@
 <style>
 :root{color-scheme:light dark;--bg:#f6f5fb;--card:#ffffffd9;--solid:#fff;--text:#17162b;--muted:#716f8a;--line:#1716301a;--hover:#17163008;
   --a:#ff4d6d;--grad:linear-gradient(135deg,#ff7a59,#ff3d77 55%,#b14cff);--shadow:0 10px 30px -12px #2b206040}
-@media (prefers-color-scheme:dark){:root{--bg:#0e0d17;--card:#1b1a2ad9;--solid:#1f1e30;--text:#f1f0fa;--muted:#9c9ab8;--line:#ffffff17;--hover:#ffffff0d;--shadow:0 14px 40px -14px #000c}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e0d17;--card:#1b1a2ad9;--solid:#1f1e30;--text:#f1f0fa;--muted:#9c9ab8;--line:#ffffff17;--hover:#ffffff0d;--shadow:0 14px 40px -14px #000c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e0d17;--card:#1b1a2ad9;--solid:#1f1e30;--text:#f1f0fa;--muted:#9c9ab8;--line:#ffffff17;--hover:#ffffff0d;--shadow:0 14px 40px -14px #000c}
+:root[data-theme=light]{color-scheme:light}
+.settings{max-width:760px;margin:0 auto;padding:4px 20px 30px;display:grid;gap:16px}.settings .card{padding:6px 22px 10px}.settings h2{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:14px 0 4px}
+.set{display:flex;gap:18px;align-items:center;justify-content:space-between;padding:11px 0;border-top:1px solid var(--line)}.set:first-of-type{border-top:0}.set b{display:block;font-size:13.5px}.set small{display:block;color:var(--muted);font-size:12px;max-width:46ch}
+.set>div:last-child{display:flex;gap:8px;align-items:center;flex:none}.set select{font:inherit;color:inherit;background:var(--solid);border:1px solid var(--line);border-radius:10px;padding:7px 10px}.set select:focus-visible,.set input:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.set input[type=checkbox]{appearance:none;width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;transition:.18s;margin:0}.set input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0005;transition:.18s}
+.set input[type=checkbox]:checked{background:var(--grad)}.set input[type=checkbox]:checked::after{left:21px}.set input:disabled,.set select:disabled{opacity:.4;cursor:default}
+.set input[type=color]{width:42px;height:30px;padding:0;border:0;background:none;cursor:pointer}.set img{max-width:160px;max-height:44px;background:#fff;border-radius:8px;padding:4px}.set .path{max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;color:var(--muted)}.locked{color:var(--a)}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;color:var(--text);font:14px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
   background:radial-gradient(900px 500px at 8% -10%,#ff7a5930,transparent 70%),radial-gradient(900px 600px at 105% 0,#b14cff2e,transparent 70%),var(--bg) fixed}
@@ -61,7 +69,7 @@ input[type=text]:focus{outline:2px solid var(--a);border-color:transparent}
 .item{position:relative}.item.before::after,.item.after::after{content:"";position:absolute;left:8px;right:8px;height:3px;border-radius:3px;background:var(--grad)}
 .item.before::after{top:-8px}.item.after::after{bottom:-8px}
 .item.merge{outline:3px dashed var(--a);outline-offset:-3px}
-.item.merge::after{content:"Zusammenführen";position:absolute;right:8px;bottom:6px;padding:3px 11px;border-radius:99px;background:var(--grad);color:#fff;font-size:11px;font-weight:700;box-shadow:var(--shadow)}
+.item.merge::after{content:var(--merge,"Zusammenführen");position:absolute;right:8px;bottom:6px;padding:3px 11px;border-radius:99px;background:var(--grad);color:#fff;font-size:11px;font-weight:700;box-shadow:var(--shadow)}
 div.text{outline:0;border:1px solid transparent;white-space:pre-wrap;overflow-wrap:anywhere}div.text:hover{border-color:var(--line)}div.text:focus{border-color:var(--a);box-shadow:0 0 0 4px #ff4d6d29}
 .toolbar{display:flex;gap:12px;flex-wrap:wrap}
 .group{display:flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:5px;background:var(--solid)}
@@ -109,7 +117,11 @@ details.marks input[type=color]{width:34px;height:28px;padding:0;border:0;backgr
 <script>
 let data={steps:[]}, view='start', shown='', sel=0, opts=null, result=null, problem='', busy=false;
 let samples={}, markScope='all', pickerOpen=false, drag=null, current=null, previewBusy=false, previewNext=null;
+let TEXTS={}, LANG='de';
+// Oberflächentext in der gewählten Sprache (Deutsch steht im Code, die anderen in web/i18n.json)
+const tr=(s,v={})=>Object.entries(v).reduce((r,[k,x])=>r.replace('{'+k+'}',x),TEXTS[s]||s);
 let trashOpen=false;
+let prefs=null, hotkeyFor=null;  // Einstellungsseite; Kürzel, das gerade erfasst wird
 let library=null;               // gespeicherte Anleitungen für die Startseite (null = noch nicht geladen)
 let armed=null;                 // Werkzeug, das als Nächstes im Bild benutzt wird (siehe HINTS)
 let selShape=null;              // ausgewählte Markierung (Nummer in step.shapes)
@@ -126,7 +138,7 @@ function el(tag,props={},...kids){const e=Object.assign(document.createElement(t
 let chain=Promise.resolve(), typed=null, typeTimer, undoPointSet=false, dragged=null, toastTimer;
 const pictures=new Map();
 function send(call){
-  chain=chain.then(call).then(v=>{data=v}).catch(e=>alert('Die Änderung hat nicht geklappt.\n'+e));
+  chain=chain.then(call).then(v=>{data=v}).catch(e=>alert(tr('Die Änderung hat nicht geklappt.')+'\n'+e));
   return chain;
 }
 function flush(){
@@ -157,7 +169,7 @@ function toast(message){
 async function remove(){
   const i=sel;
   await act(()=>pywebview.api.delete(i));
-  toast('Schritt gelöscht');
+  toast(tr('Schritt gelöscht'));
 }
 // Nur Nachbarn, keine Abschnitte; Bild und Markierungen von keep bleiben
 const canMerge=(a,b)=>Math.abs(a-b)==1&&[a,b].every(i=>data.steps[i]&&!data.steps[i].section);
@@ -165,7 +177,7 @@ async function merge(keep,other){
   if(!canMerge(keep,other))return;
   hideToast();sel=Math.min(keep,other);
   await act(()=>pywebview.api.merge(keep,other));
-  toast('Schritte zusammengeführt');
+  toast(tr('Schritte zusammengeführt'));
 }
 async function move(from,ins){
   if(from==null||ins==from||ins==from+1||ins<0||ins>data.steps.length)return;
@@ -196,16 +208,16 @@ const restore=i=>act(()=>pywebview.api.restore(i));
 function trashBin(){
   if(!data.trash.length)return null;
   return el('details',{className:'trash',open:trashOpen,ontoggle:e=>{trashOpen=e.target.open}},
-    el('summary',{title:'Beim Aufnehmen aussortiert: Klicks ohne erkennbares Ziel und doppelte Klicks.'},'Papierkorb ('+data.trash.length+')'),
+    el('summary',{title:tr('Beim Aufnehmen aussortiert: Klicks ohne erkennbares Ziel und doppelte Klicks.')},tr('Papierkorb')+' ('+data.trash.length+')'),
     ...data.trash.map((t,i)=>el('div',{className:'entry'},
       t.thumb?el('img',{src:t.thumb,alt:''}):el('span'),el('span',{},t.text),
-      el('button',{title:'Wieder als Schritt in die Anleitung nehmen.',onclick:()=>restore(i)},'Zurückholen'))),
-    data.trash.length>1?el('button',{onclick:()=>restore(null)},'Alle zurückholen'):null);
+      el('button',{title:tr('Wieder als Schritt in die Anleitung nehmen.'),onclick:()=>restore(i)},tr('Zurückholen')))),
+    data.trash.length>1?el('button',{onclick:()=>restore(null)},tr('Alle zurückholen')):null);
 }
 async function pick(i){await flush();sel=i;armed=null;selShape=null;render()}
 async function go(v){await flush();hideToast();armed=null;selShape=null;view=v;render()}
 
-async function loadLibrary(){library=await pywebview.api.library();if(view=='start')render()}
+async function loadLibrary(){library=await pywebview.api.library()||[];if(view=='start')render()}
 // Eine gespeicherte Anleitung oder Datei ist geöffnet worden
 function opened(){
   sel=0;current=null;armed=null;selShape=null;pictures.clear();hideToast();
@@ -217,33 +229,33 @@ async function importFile(){
   const v=await pywebview.api.import_dialog();
   if(v){data=v;opened()}
 }
-const guideName=g=>g.title||'Anleitung ohne Titel';
+const guideName=g=>g.title||tr('Anleitung ohne Titel');
 async function deleteGuide(g){
-  if(!confirm('„'+guideName(g)+'“ endgültig löschen?\nDas lässt sich nicht rückgängig machen.'))return;
+  if(!confirm(tr('„{name}“ endgültig löschen?',{name:guideName(g)})+'\n'+tr('Das lässt sich nicht rückgängig machen.')))return;
   await flush();
   library=await pywebview.api.delete_guide(g.id);
   await send(()=>pywebview.api.view());
   render();
 }
 function guideCard(g){
-  const when=new Date(g.saved*1000).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'});
+  const when=new Date(g.saved*1000).toLocaleString(LANG,{dateStyle:'medium',timeStyle:'short'});
   return el('li',{className:'card guide'},
-    el('button',{className:'open',onclick:()=>openGuide(g.id),title:'Anleitung öffnen und weiter bearbeiten.'},
+    el('button',{className:'open',onclick:()=>openGuide(g.id),title:tr('Anleitung öffnen und weiter bearbeiten.')},
       g.thumb?el('img',{className:'cover',src:g.thumb,alt:''}):el('span',{className:'cover'}),
-      el('b',{},guideName(g)),el('span',{className:'meta'},g.count+(g.count==1?' Schritt · ':' Schritte · ')+when)),
-    el('button',{className:'del',onclick:()=>deleteGuide(g),title:'Diese Anleitung endgültig löschen.',
-      ariaLabel:guideName(g)+' löschen'},'Löschen'));
+      el('b',{},guideName(g)),el('span',{className:'meta'},tr(g.count==1?'{n} Schritt':'{n} Schritte',{n:g.count})+' · '+when)),
+    el('button',{className:'del',onclick:()=>deleteGuide(g),title:tr('Diese Anleitung endgültig löschen.'),
+      ariaLabel:tr('{name} löschen',{name:guideName(g)})},tr('Löschen')));
 }
 function librarySection(){
   return el('section',{className:'library'},
-    el('div',{className:'libhead'},el('span',{className:'label'},'Letzte Anleitungen'),
-      el('button',{onclick:importFile,title:'Eine gespeicherte .stepwise-Datei öffnen.'},'Datei öffnen …')),
+    el('div',{className:'libhead'},el('span',{className:'label'},tr('Letzte Anleitungen')),
+      el('button',{onclick:importFile,title:tr('Eine gespeicherte .stepwise-Datei öffnen.')},tr('Datei öffnen …'))),
     !library?null:library.length?el('ul',{className:'cards'},...library.map(guideCard))
-      :el('p',{className:'muted'},'Noch keine. Jede Aufnahme landet automatisch hier.'));
+      :el('p',{className:'muted'},tr('Noch keine. Jede Aufnahme landet automatisch hier.')));
 }
 function savedNote(){
-  return el('span',{id:'saved',className:'saved'+(data.saveError?' bad':''),role:'status',title:data.saveError||'Sie müssen nichts selbst speichern.'},
-    data.saveError?'Nicht gespeichert!':data.id?'✓ Automatisch gespeichert':'');
+  return el('span',{id:'saved',className:'saved'+(data.saveError?' bad':''),role:'status',title:data.saveError||tr('Sie müssen nichts selbst speichern.')},
+    data.saveError?tr('Nicht gespeichert!'):data.id?tr('✓ Automatisch gespeichert'):'');
 }
 // Feld, das sich beim Tippen selbst speichert (Titel und Dokumentangaben)
 function live(tag,props,save){
@@ -253,22 +265,22 @@ function live(tag,props,save){
     clearTimeout(typeTimer);typeTimer=setTimeout(flush,300);
   },onblur:()=>flush(),onkeydown:e=>{if(e.key=='Enter'&&tag=='input')e.target.blur()}});
 }
-const titleField=()=>live('input',{type:'text',className:'title',value:data.title,placeholder:'Neue Anleitung',
-  ariaLabel:'Titel der Anleitung',title:'Titel der Anleitung. Klicken und tippen.'},v=>pywebview.api.set_title(v));
-const suggestion=()=>data.title||!data.suggestion?null:el('button',{id:'suggest',title:'Diesen Titel übernehmen: '+data.suggestion,
-  onclick:()=>act(()=>pywebview.api.set_title(data.suggestion))},'Vorschlag: '+data.suggestion);
+const titleField=()=>live('input',{type:'text',className:'title',value:data.title,placeholder:tr('Neue Anleitung'),
+  ariaLabel:tr('Titel der Anleitung'),title:tr('Titel der Anleitung. Klicken und tippen.')},v=>pywebview.api.set_title(v));
+const suggestion=()=>data.title||!data.suggestion?null:el('button',{id:'suggest',title:tr('Diesen Titel übernehmen')+': '+data.suggestion,
+  onclick:()=>act(()=>pywebview.api.set_title(data.suggestion))},tr('Vorschlag')+': '+data.suggestion);
 const docCount=()=>[data.doc?.intro,data.doc?.outro,...Object.values(data.doc?.qm||{})].filter(v=>v&&v.trim()).length;
 function docView(){
   const area=(key,label,hint)=>el('fieldset',{},el('label',{className:'label',htmlFor:key},label),
     live('textarea',{id:key,value:data.doc[key],placeholder:hint},v=>pywebview.api.set_doc(key,v)));
   return el('div',{className:'export'},el('div',{className:'card pane'},
-    area('intro','Einleitung','Steht vor dem ersten Schritt, z. B. wofür die Anleitung gut ist.'),
-    area('outro','Abschluss','Steht nach dem letzten Schritt, z. B. wen man bei Fragen erreicht.'),
-    el('fieldset',{},el('legend',{},'Dokumentkopf (z. B. für die Qualitätssicherung)'),
+    area('intro',tr('Einleitung'),tr('Steht vor dem ersten Schritt, z. B. wofür die Anleitung gut ist.')),
+    area('outro',tr('Abschluss'),tr('Steht nach dem letzten Schritt, z. B. wen man bei Fragen erreicht.')),
+    el('fieldset',{},el('legend',{},tr('Dokumentkopf (z. B. für die Qualitätssicherung)')),
       el('div',{className:'fields'},...data.qmFields.map(([key,name])=>el('label',{},name,
         live('input',{type:'text',value:data.doc.qm[key]||''},v=>pywebview.api.set_doc(key,v)))))),
-    el('div',{className:'muted'},'Leere Felder erscheinen nicht. Alles wird automatisch gespeichert.'),
-    el('div',{className:'row'},el('button',{className:'primary',onclick:()=>go('edit')},'Fertig'))));
+    el('div',{className:'muted'},tr('Leere Felder erscheinen nicht. Alles wird automatisch gespeichert.')),
+    el('div',{className:'row'},el('button',{className:'primary',onclick:()=>go('edit')},tr('Fertig')))));
 }
 async function addSection(pos){
   await act(()=>pywebview.api.add_section(pos));
@@ -279,19 +291,103 @@ async function addSection(pos){
 function stepMenu(i){
   const item=(label,tip,pos)=>el('button',{title:tip,onclick:()=>addSection(pos)},label);
   return el('details',{className:'marks more'},
-    el('summary',{title:'Abschnittsüberschriften einfügen.'},'Mehr ▾'),
-    el('div',{},item('Abschnitt davor','Überschrift vor diesem Schritt einfügen.',i),
-      item('Abschnitt danach','Überschrift nach diesem Schritt einfügen.',i+1)));
+    el('summary',{title:tr('Abschnittsüberschriften einfügen.')},tr('Mehr ▾')),
+    el('div',{},item(tr('Abschnitt davor'),tr('Überschrift vor diesem Schritt einfügen.'),i),
+      item(tr('Abschnitt danach'),tr('Überschrift nach diesem Schritt einfügen.'),i+1)));
 }
+async function loadUi(){
+  const ui=await pywebview.api.ui();
+  TEXTS=ui.texts;LANG=ui.lang;
+  document.documentElement.lang=ui.lang;
+  document.documentElement.dataset.theme=ui.theme=='system'?'':ui.theme;
+  document.documentElement.style.setProperty('--merge',JSON.stringify(tr('Zusammenführen')));
+  document.querySelector('#toast button').textContent=tr('Rückgängig');
+}
+async function toSettings(){await flush();prefs=await pywebview.api.settings();hotkeyFor=null;go('settings')}
+// jede Änderung gilt und speichert sofort
+async function changed(call){
+  prefs=await call();
+  await loadUi();await send(()=>pywebview.api.view());
+  pictures.clear();samples={};current=null;library=null;render();
+}
+const setPref=(key,value)=>changed(()=>pywebview.api.set_setting(key,value));
+const choosePath=kind=>changed(()=>pywebview.api.choose_path(kind));
+function settingsView(){
+  const T=prefs.T, v=prefs.values;
+  const locked=key=>prefs.locked.includes(key);
+  const row=(label,sub,key,...controls)=>el('div',{className:'set'},
+    el('div',{},el('b',{},label),sub?el('small',{},sub):null,
+      locked(key)?el('small',{className:'locked'},tr('Von der Firma vorgegeben')):null),
+    el('div',{},...controls));
+  const toggle=(key,label,sub)=>row(label,sub,key,el('input',{type:'checkbox',role:'switch',checked:!!v[key],disabled:locked(key),
+    ariaLabel:label,onchange:e=>setPref(key,e.target.checked)}));
+  const select=(key,label,sub,options,value=v[key])=>row(label,sub,key,el('select',{disabled:locked(key),ariaLabel:label,
+    onchange:e=>setPref(key,e.target.value)},...options.map(([k,name])=>el('option',{value:k,selected:k==value},name))));
+  const color=(key,label,sub)=>row(label,sub,key,
+    el('input',{type:'color',value:(v[key]||'#e8505b').toLowerCase(),disabled:locked(key),ariaLabel:label,onchange:e=>setPref(key,e.target.value)}),
+    el('button',{disabled:locked(key),onclick:()=>setPref(key,'')},T.b_reset));
+  const slider=(key,label,min,max,step,show)=>{
+    const value=el('span',{className:'path'},show(v[key]));
+    return row(label,'',key,el('input',{type:'range',min,max,step,value:v[key],disabled:locked(key),ariaLabel:label,
+      oninput:e=>{value.textContent=show(+e.target.value)},onchange:e=>setPref(key,+e.target.value)}),value);
+  };
+  const path=(key,label,sub,empty)=>row(label,sub,key,el('span',{className:'path',title:v[key]},v[key]||empty),
+    el('button',{disabled:locked(key),onclick:()=>choosePath(key)},T.b_choose),
+    v[key]?el('button',{disabled:locked(key),onclick:()=>setPref(key,'')},T.b_remove):null);
+  const card=(title,...rows)=>el('section',{className:'card'},el('h2',{},title),...rows);
+  return el('div',{className:'settings'},
+    prefs.error?el('div',{className:'card error',role:'alert'},prefs.error):null,
+    prefs.centralPath?el('div',{className:'card',style:'padding:12px 22px'},T.s_central_active.replace('{n}',prefs.locked.length).replace('{p}',prefs.centralPath)):null,
+    card(T.tab_general,
+      select('ui_lang',T.s_ui_lang,'',prefs.langs),
+      select('appearance',T.s_appearance,'',[['system',T.ap_system],['light',T.ap_light],['dark',T.ap_dark]])),
+    card(T.s_hk_hdr,...prefs.hotkeys.map(([key,shown])=>row(T[key.replace('hotkey_','s_hk_')],'',key,
+      el('kbd',{},hotkeyFor==key?tr('Jetzt Tasten drücken …'):shown),
+      el('button',{id:'hk-'+key,disabled:locked(key),title:T.hk_esc,onclick:()=>{hotkeyFor=key;prefs.error='';render();document.getElementById('hk-'+key).focus()}},T.s_change)))),
+    card(T.tab_rec,
+      select('hide_mode',T.s_on_start,'',[['minimize',T.s_minimize],['hide',T.s_hide]]),
+      select('capture_mode',T.s_capture,T.s_capture_sub,[['window',T.cap_window],['screen',T.cap_screen],['click',T.cap_click]]),
+      toggle('all_monitors',T.s_monitors,T.s_monitors_sub),toggle('record_text',T.s_text,T.s_text_sub),
+      toggle('record_scroll',T.s_scroll,T.s_scroll_sub),
+      toggle('show_overlay',T.s_overlay,tr('Zeit, Schritte und Knöpfe für Pause, Notiz, Foto und Stopp. Erscheint nie auf den Bildern.')),
+      toggle('sounds',T.s_sounds,'')),
+    card(T.tab_auto,...prefs.autoKeys.map(([key,name])=>toggle(key,T[name],T[name+'_sub']))),
+    card(T.tab_docs,
+      select('desc_tone',T.s_tone,T.s_tone_sub,['formal','informal','protocol'].map(k=>[k,T['tone_'+k]])),
+      select('click_style',T.s_click,T.s_click_sub,Object.keys(T).filter(k=>k.startsWith('ck_')).map(k=>[k.slice(3),T[k]])),
+      color('mark_color',tr('Farbe der Klickmarke'),tr('Ohne Wahl in der Firmenfarbe.')),
+      toggle('mark_plain',tr('Schlichte Klickmarke'),tr('Nur die Form, ohne Leuchten und Wellen.'))),
+    card(T.s_brand_hdr,color('brand_color',T.s_color,T.s_color_sub),
+      row(T.s_logo,T.s_logo_sub,'logo',prefs.logo?el('img',{src:prefs.logo,alt:''}):el('span',{className:'path'},T.no_logo),
+        el('button',{disabled:locked('logo'),onclick:()=>choosePath('logo')},T.b_choose),
+        prefs.logo?el('button',{disabled:locked('logo'),onclick:()=>setPref('logo','')},T.b_remove):null)),
+    card(T.s_loupe_hdr,select('loupe_mode',T.s_loupe_mode,'',[['off',T.lm_off],['all',T.lm_all]],v.loupe_mode=='all'?'all':'off'),
+      slider('loupe_zoom',T.s_loupe_zoom,1.5,5,.1,x=>(+x).toFixed(1)+'×'),
+      slider('loupe_size',T.s_loupe_size,.2,.6,.01,x=>Math.round(x*100)+' %')),
+    card(T.tab_store,
+      path('export_dir',T.s_export_dir,T.s_export_dir_sub,T.s_ask_each),
+      path('central_file',T.s_central,T.s_central_sub,T.s_not_set),
+      row(T.s_central_make,T.s_central_make_sub,'',el('button',{onclick:()=>choosePath('central_save')},T.b_save_as))));
+}
+// Tastenkürzel erfassen: die nächste Taste samt Strg/Alt/Umschalt/Win
+addEventListener('keydown',async e=>{
+  if(view!='settings'||!hotkeyFor)return;
+  e.preventDefault();e.stopPropagation();
+  if(['Control','Alt','Shift','Meta','AltGraph'].includes(e.key))return;
+  const key=hotkeyFor;hotkeyFor=null;
+  if(e.key=='Escape'&&!e.ctrlKey&&!e.altKey)return render();
+  const mods=[['ctrl',e.ctrlKey],['alt',e.altKey],['shift',e.shiftKey],['win',e.metaKey]].filter(m=>m[1]).map(m=>m[0]);
+  await changed(()=>pywebview.api.set_hotkey(key,e.keyCode,mods));
+},true);
 function startView(){
   return el('div',{className:'start'},
-    el('h1',{},'Zeigen statt erklären.',el('br'),el('span',{},'Stepwise schreibt mit.')),
-    el('div',{className:'muted'},'Einmal vormachen, fertig ist die Anleitung.'),
-    el('button',{className:'rec',onclick:record},el('i'),'Aufnahme starten'),
-    el('p',{className:'muted'},'Beenden mit ',el('kbd',{},data.stopKey||'')),
+    el('h1',{},tr('Zeigen statt erklären.'),el('br'),el('span',{},tr('Stepwise schreibt mit.'))),
+    el('div',{className:'muted'},tr('Einmal vormachen, fertig ist die Anleitung.')),
+    el('button',{className:'rec',onclick:record},el('i'),tr('Aufnahme starten')),
+    el('p',{className:'muted'},tr('Beenden mit '),el('kbd',{},data.stopKey||'')),
     data.error?el('div',{className:'card error',role:'alert'},data.error):null,
     // noch nirgends gespeichert (Demo): sonst käme man nicht zurück
-    data.steps.length&&!data.id?el('button',{onclick:()=>go('edit')},'Zurück zur geöffneten Anleitung'):null,
+    data.steps.length&&!data.id?el('button',{onclick:()=>go('edit')},tr('Zurück zur geöffneten Anleitung')):null,
     librarySection());
 }
 // Großes Bild: aus dem Zwischenspeicher sofort (kein Flackern), sonst nachladen
@@ -300,7 +396,7 @@ async function showPicture(canvas=document.querySelector('.canvas')){
   const draw=frame=>{
     current=frame?{i,frame}:null;
     canvas.replaceChildren(frame?picture(i,frame,s.text)
-      :el('div',{className:'hidden-img'},s.section?'Abschnittsüberschrift – ohne Bild.':'Bild ausgeblendet. In der Anleitung steht nur der Text.'));
+      :el('div',{className:'hidden-img'},s.section?tr('Abschnittsüberschrift – ohne Bild.'):tr('Bild ausgeblendet. In der Anleitung steht nur der Text.')));
   };
   if(s.section)return draw(null);
   if(pictures.has(s.key))return draw(pictures.get(s.key));
@@ -330,41 +426,41 @@ function handles(i,f){
     path?sv('path',{d:path,stroke:'#fff','stroke-width':2*u}):null);g.setAttribute('class','handle');return g};
   const g=sv('g',{class:'handles'}), top=[];
   f.redact.forEach((r,n)=>{
-    const [x0,y0,x1,y1]=r.box, name=r.mode=='black'?'Schwärzung':'Verpixelung';
-    const label=(r.auto?'Automatisch erkannte ':'')+name+' ziehen';
+    const [x0,y0,x1,y1]=r.box, name=tr(r.mode=='black'?'Schwärzung':'Verpixelung');
+    const label=tr(r.auto?'Automatisch erkannte {name} ziehen':'{name} ziehen',{name});
     const move=grip('box',label,x0,y0,sv('rect',{width:x1-x0,height:y1-y0,class:'ring','stroke-width':2*u}));
-    const size=button('boxsize','Größe ändern',x1,y1), del=button('boxremove',name+' entfernen',x1,y0,
+    const size=button('boxsize',tr('Größe ändern'),x1,y1), del=button('boxremove',tr('{name} entfernen',{name}),x1,y0,
       `M${-4*u} ${-4*u}L${4*u} ${4*u}M${4*u} ${-4*u}L${-4*u} ${4*u}`);
     for(const e of [move,size,del])e.setAttribute('data-n',n);
     g.append(move);top.push(size,del);
   });
   f.shapes.forEach((m,n)=>{
-    const on=m.index==selShape, name=SHAPES[m.t], parts=[];
+    const on=m.index==selShape, name=tr(SHAPES[m.t]), parts=[];
     const outline=el=>{el.setAttribute('class',on?'ring on':'ring');return el};
     let corner;
     if(m.t=='arrow'){
       const [x0,y0]=m.p1,[x1,y1]=m.p2;
-      parts.push(grip('shape',name+' ziehen',x0,y0,outline(sv('line',{x2:x1-x0,y2:y1-y0,'stroke-width':18*u,'stroke-linecap':'round'}))));
-      parts.push(button('p1','Anfang ziehen',x0,y0),button('p2','Spitze ziehen',x1,y1));
+      parts.push(grip('shape',tr('{name} ziehen',{name}),x0,y0,outline(sv('line',{x2:x1-x0,y2:y1-y0,'stroke-width':18*u,'stroke-linecap':'round'}))));
+      parts.push(button('p1',tr('Anfang ziehen'),x0,y0),button('p2',tr('Spitze ziehen'),x1,y1));
       corner=[(x0+x1)/2,(y0+y1)/2-22*u];
     }else if(m.t=='text'){
-      parts.push(grip('shape',name+' ziehen',...m.pt,outline(sv('rect',{width:m.size[0],height:m.size[1],rx:m.size[1]/3,'stroke-width':2*u}))));
+      parts.push(grip('shape',tr('{name} ziehen',{name}),...m.pt,outline(sv('rect',{width:m.size[0],height:m.size[1],rx:m.size[1]/3,'stroke-width':2*u}))));
       corner=[m.pt[0]+m.size[0],m.pt[1]];
     }else{
-      parts.push(grip('shape',name+' '+m.n+' ziehen',...m.pt,outline(sv('circle',{r:m.r+3*u,'stroke-width':2*u}))));
+      parts.push(grip('shape',tr('{name} ziehen',{name:name+' '+m.n}),...m.pt,outline(sv('circle',{r:m.r+3*u,'stroke-width':2*u}))));
       corner=[m.pt[0]+m.r,m.pt[1]-m.r];
     }
-    const del=button('shaperemove',name+' entfernen',...corner,`M${-4*u} ${-4*u}L${4*u} ${4*u}M${4*u} ${-4*u}L${-4*u} ${4*u}`);
+    const del=button('shaperemove',tr('{name} entfernen',{name}),...corner,`M${-4*u} ${-4*u}L${4*u} ${4*u}M${4*u} ${-4*u}L${-4*u} ${4*u}`);
     for(const e of [...parts,del])e.setAttribute('data-n',n);
     g.append(...parts);top.push(del);
   });
-  if(f.marker)g.append(grip('mark','Klickmarke ziehen',...f.marker,area(26*u)));
+  if(f.marker)g.append(grip('mark',tr('Klickmarke ziehen'),...f.marker,area(26*u)));
   if(l){
     const [w,h]=half(l), x=4*u, [cx,cy]=l.shape=='rect'?[w,h]:[w*.71,h*.71];
-    g.append(grip('point','Vergrößerte Stelle ziehen',l.px,l.py,area(Math.max(w/l.zoom,14*u),Math.max(h/l.zoom,14*u),l.shape)),
-      grip('lupe','Lupe ziehen',l.x,l.y,area(w,h,l.shape)),
-      button('size','Größe der Lupe ziehen',l.x+cx,l.y+cy),
-      button('remove','Lupe entfernen',l.x+cx,l.y-cy,`M${-x} ${-x}L${x} ${x}M${x} ${-x}L${-x} ${x}`));
+    g.append(grip('point',tr('Vergrößerte Stelle ziehen'),l.px,l.py,area(Math.max(w/l.zoom,14*u),Math.max(h/l.zoom,14*u),l.shape)),
+      grip('lupe',tr('Lupe ziehen'),l.x,l.y,area(w,h,l.shape)),
+      button('size',tr('Größe der Lupe ziehen'),l.x+cx,l.y+cy),
+      button('remove',tr('Lupe entfernen'),l.x+cx,l.y-cy,`M${-x} ${-x}L${x} ${x}M${x} ${-x}L${-x} ${x}`));
   }
   g.append(...top);
   return g;
@@ -416,10 +512,10 @@ function placeShape(f,k,n,x,y){
   }else m[k]=at;
 }
 async function removeShape(i,index){
-  const name=SHAPES[data.steps[i].shapes[index]?.t]||'Markierung';
+  const name=tr(SHAPES[data.steps[i].shapes[index]?.t]||'Markierung');
   selShape=null;
   await commit(i,{shape:{index,shape:null}});
-  toast(name+' entfernt');
+  toast(tr('{name} entfernt',{name}));
 }
 // Was beim Aufziehen bzw. Klicken mit einem Werkzeug entsteht
 function drawn(tool,from,to){
@@ -446,7 +542,7 @@ function placeBox(f,k,n,x,y){
 async function removeArea(i,f,n){
   const r=f.redact[n];
   await commit(i,{redact:{index:r.index,box:null}});
-  toast(r.mode=='black'?'Schwärzung entfernt':'Verpixelung entfernt');
+  toast(tr('{name} entfernt',{name:tr(r.mode=='black'?'Schwärzung':'Verpixelung')}));
 }
 // Werkzeug an-/ausschalten. Per Tastatur ausgelöst entsteht gleich ein Bereich in der Bildmitte.
 async function arm(e,i,mode){
@@ -581,35 +677,35 @@ function markPicker(s,i){
   // Beispielbilder passend zu Farbe und Art; je Kombination einmal geholt
   const key=s.color+'|'+s.plain, grid=el('div',{className:'grid'});
   const fill=()=>grid.replaceChildren(...Object.entries(samples[key]).map(([k,src])=>
-    el('button',{className:k==effective?'on':'',onclick:()=>set('click_style',k)},el('img',{src,alt:''}),MARKS[k])));
+    el('button',{className:k==effective?'on':'',onclick:()=>set('click_style',k)},el('img',{src,alt:''}),tr(MARKS[k]))));
   if(samples[key])fill();
   else pywebview.api.samples(s.color,s.plain).then(v=>{samples[key]=v;fill()});
   const pill=(on,label,onclick,title)=>el('button',{className:on?'on':'',ariaPressed:String(on),onclick,title},label);
-  const swatch=([value,name])=>el('button',{className:'swatch'+(s.color==value?' on':''),title:name,ariaLabel:'Farbe '+name,
+  const swatch=([value,name])=>el('button',{className:'swatch'+(s.color==value?' on':''),title:tr(name),ariaLabel:tr('Farbe')+' '+tr(name),
     ariaPressed:String(s.color==value),onclick:()=>set('mark_color',value),style:'background:'+(value||'var(--grad)')});
-  const custom=el('input',{type:'color',value:s.color||'#e8505b',title:'Eigene Farbe wählen',ariaLabel:'Eigene Farbe',
+  const custom=el('input',{type:'color',value:s.color||'#e8505b',title:tr('Eigene Farbe wählen'),ariaLabel:tr('Eigene Farbe'),
     onchange:e=>set('mark_color',e.target.value)});
   return el('details',{className:'marks',open:pickerOpen,ontoggle:e=>{pickerOpen=e.target.open}},
-    el('summary',{title:'So wird die geklickte Stelle hervorgehoben. Im Bild lässt sie sich verschieben.'},'Klickmarke: '+(MARKS[effective]||effective)+' ▾'),
-    el('div',{},scope('all','Alle Schritte'),scope('one','Nur dieser Schritt'),
+    el('summary',{title:tr('So wird die geklickte Stelle hervorgehoben. Im Bild lässt sie sich verschieben.')},tr('Klickmarke')+': '+tr(MARKS[effective]||effective)+' ▾'),
+    el('div',{},scope('all',tr('Alle Schritte')),scope('one',tr('Nur dieser Schritt')),
       grid,
-      el('div',{className:'line'},el('span',{className:'label'},'Aussehen'),
-        pill(!s.plain,'Auffällig',()=>set('mark_plain',false),'Mit Leuchten und Verlauf.'),
-        pill(s.plain,'Schlicht',()=>set('mark_plain',true),'Nur die Form, ohne Leuchten und Wellen.')),
-      el('div',{className:'line'},el('span',{className:'label'},'Farbe'),...COLORS.map(swatch),custom)));
+      el('div',{className:'line'},el('span',{className:'label'},tr('Aussehen')),
+        pill(!s.plain,tr('Auffällig'),()=>set('mark_plain',false),tr('Mit Leuchten und Verlauf.')),
+        pill(s.plain,tr('Schlicht'),()=>set('mark_plain',true),tr('Nur die Form, ohne Leuchten und Wellen.'))),
+      el('div',{className:'line'},el('span',{className:'label'},tr('Farbe')),...COLORS.map(swatch),custom)));
 }
 function moreMenu(s,i){
   const item=(label,tip,onclick)=>el('button',{title:tip,onclick},label);
   const use=(mode,label,tip)=>item(label,tip,e=>arm(e,i,mode));
   return el('details',{className:'marks more'},
-    el('summary',{title:'Zuschneiden, Pfeil, Textschild und Nummern.'},'Mehr ▾'),
+    el('summary',{title:tr('Zuschneiden, Pfeil, Textschild und Nummern.')},tr('Mehr ▾')),
     el('div',{},
-      use('crop','Zuschneiden','Nur einen Teil des Bildes zeigen.'),
-      s.canAutoZoom?item('Auf Klick zoomen','Schneidet automatisch rund um die geklickte Stelle zu.',()=>commit(i,{crop:'auto'})):null,
-      s.zoomed?item('Ganzes Bild','Hebt Zuschnitt und Zoom wieder auf.',()=>commit(i,{crop:null})):null,
-      use('arrow','Pfeil','Zeigt auf eine Stelle.'),
-      use('text','Textschild','Kurzer Hinweis direkt im Bild.'),
-      use('num','Nummer','Nummerierte Stelle, unter dem Bild erklärt.')));
+      use('crop',tr('Zuschneiden'),tr('Nur einen Teil des Bildes zeigen.')),
+      s.canAutoZoom?item(tr('Auf Klick zoomen'),tr('Schneidet automatisch rund um die geklickte Stelle zu.'),()=>commit(i,{crop:'auto'})):null,
+      s.zoomed?item(tr('Ganzes Bild'),tr('Hebt Zuschnitt und Zoom wieder auf.'),()=>commit(i,{crop:null})):null,
+      use('arrow',tr('Pfeil'),tr('Zeigt auf eine Stelle.')),
+      use('text',tr('Textschild'),tr('Kurzer Hinweis direkt im Bild.')),
+      use('num',tr('Nummer'),tr('Nummerierte Stelle, unter dem Bild erklärt.'))));
 }
 function shapeTools(s,i){
   const m=s.shapes[selShape]; if(!m)return null;
@@ -622,11 +718,11 @@ function shapeTools(s,i){
   const field=(value,label,onchange)=>el('input',{type:'text',value,ariaLabel:label,placeholder:label,onchange,
     onkeydown:e=>{if(e.key=='Enter')e.target.blur()}});
   const label={...m.label};
-  return el('div',{className:'group shape'},el('em',{},SHAPES[m.t]),
-    m.t=='text'?field(m.text,'Text im Schild',e=>save({text:e.target.value})):null,
-    ...(m.t=='num'?data.langs.map(([code,name])=>field(label[code]||'','Erklärung '+name,
+  return el('div',{className:'group shape'},el('em',{},tr(SHAPES[m.t])),
+    m.t=='text'?field(m.text,tr('Text im Schild'),e=>save({text:e.target.value})):null,
+    ...(m.t=='num'?data.langs.map(([code,name])=>field(label[code]||'',tr('Erklärung')+' '+name,
       e=>{label[code]=e.target.value;save({label})})):[]),
-    tool('Entfernen','Diese Markierung aus dem Bild nehmen.',()=>removeShape(i,index),{className:'danger'}));
+    tool(tr('Entfernen'),tr('Diese Markierung aus dem Bild nehmen.'),()=>removeShape(i,index),{className:'danger'}));
 }
 function loupeTools(s,i){
   // geänderte Lupe auf Basis des angezeigten Bildes; null, solange es noch lädt
@@ -640,13 +736,13 @@ function loupeTools(s,i){
     el('input',{type:'range',min,max,step,value:s.loupe[key],
       oninput:e=>{const c=changed(f=>f.loupe[key]=+e.target.value);if(c)preview(i,c)},
       onchange:e=>{const c=changed(f=>f.loupe[key]=+e.target.value);if(c)commit(i,c)}}));
-  return el('div',{className:'group'},el('em',{},'Lupe'),
-    shape('circle','Kreis','Runde Lupe.'),shape('rect','Rechteck','Abgerundetes Viereck, gut für Textzeilen. Breite und Höhe einzeln ziehbar.'),
-    slider('Zoom','Wie stark die Lupe vergrößert.','zoom',1.5,4,.1),
-    slider('Strahl','Wie kräftig der Lichtstrahl ist. Ganz links ist er unsichtbar.','beam',0,.5,.02),
-    s.clickable&&(s.ownStyle||data.markStyle)!='none'?tool('Klickmarke zeigen','Die Klickmarke auch in der Lupe zeigen: so sieht man, wo genau geklickt wird.',
+  return el('div',{className:'group'},el('em',{},tr('Lupe')),
+    shape('circle',tr('Kreis'),tr('Runde Lupe.')),shape('rect',tr('Rechteck'),tr('Abgerundetes Viereck, gut für Textzeilen. Breite und Höhe einzeln ziehbar.')),
+    slider('Zoom',tr('Wie stark die Lupe vergrößert.'),'zoom',1.5,4,.1),
+    slider(tr('Strahl'),tr('Wie kräftig der Lichtstrahl ist. Ganz links ist er unsichtbar.'),'beam',0,.5,.02),
+    s.clickable&&(s.ownStyle||data.markStyle)!='none'?tool(tr('Klickmarke zeigen'),tr('Die Klickmarke auch in der Lupe zeigen: so sieht man, wo genau geklickt wird.'),
       ()=>commit(i,{loupe_click:!s.loupe.click}),{className:s.loupe.click?'on':'',ariaPressed:String(s.loupe.click)}):null,
-    tool('Entfernen','Lupe aus diesem Bild nehmen.',()=>commit(i,{loupe:null}),{className:'danger'}));
+    tool(tr('Entfernen'),tr('Lupe aus diesem Bild nehmen.'),()=>commit(i,{loupe:null}),{className:'danger'}));
 }
 function dropPosition(e,i){const r=e.currentTarget.getBoundingClientRect();return e.clientY>r.top+r.height/2?i+1:i}
 const unmark=e=>e.currentTarget.classList.remove('before','after','merge');
@@ -657,7 +753,7 @@ function onMiddle(e,i){
 }
 function item(s,i,number){
   return el('div',{className:'card item'+(i==sel?' on':''),tabIndex:0,draggable:true,
-      title:'Ziehen: zwischen Schritte = umsortieren, auf den Nachbarn = zusammenführen',
+      title:tr('Ziehen: zwischen Schritte = umsortieren, auf den Nachbarn = zusammenführen'),
       onclick:()=>pick(i),
       onkeydown:e=>{
         if(e.key=='Enter')pick(i);
@@ -675,17 +771,17 @@ function item(s,i,number){
       ondragend:()=>{dragged=null}},
     el('span',{className:'n'},s.section?'§':number),
     s.thumb?el('img',{className:'thumb',src:s.thumb,alt:'',draggable:false}):el('span',{className:'thumb'}),
-    el('p',{},s.text||'(ohne Überschrift)'));
+    el('p',{},s.text||tr('(ohne Überschrift)')));
 }
 function tool(label,tip,onclick,props={}){return el('button',{onclick,title:tip,...props},label)}
 function editView(){
-  if(!data.steps.length)return el('div',{className:'start muted'},'Keine Schritte. Mit „Rückgängig“ oder aus dem Papierkorb holen Sie sie zurück.',trashBin());
+  if(!data.steps.length)return el('div',{className:'start muted'},tr('Keine Schritte. Mit „Rückgängig“ oder aus dem Papierkorb holen Sie sie zurück.'),trashBin());
   let number=0;
   const list=el('div',{className:'list'},...data.steps.map((s,i)=>item(s,i,s.section?'':++number)),
-    el('div',{className:'tip'},'Tipp: Einen Schritt auf seinen Nachbarn ziehen führt beide zusammen. Dazwischen ablegen sortiert um.'),trashBin());
+    el('div',{className:'tip'},tr('Tipp: Einen Schritt auf seinen Nachbarn ziehen führt beide zusammen. Dazwischen ablegen sortiert um.')),trashBin());
   const s=data.steps[sel], i=sel;
-  const text=el('div',{className:'text',contentEditable:'plaintext-only',role:'textbox',ariaLabel:'Text des Schritts',
-    title:'Klicken und tippen. Leer lassen stellt den automatischen Text wieder her.',textContent:s.text,
+  const text=el('div',{className:'text',contentEditable:'plaintext-only',role:'textbox',ariaLabel:tr('Text des Schritts'),
+    title:tr('Klicken und tippen. Leer lassen stellt den automatischen Text wieder her.'),textContent:s.text,
     onfocus:()=>{undoPointSet=false},
     oninput:()=>{
       // der Rückgängig-Punkt gehört zur ersten Übertragung dieser Bearbeitung
@@ -696,28 +792,28 @@ function editView(){
     },
     onblur:()=>flush().then(()=>{if(text.isConnected&&document.activeElement!=text&&data.steps[i])text.textContent=data.steps[i].text})});
   const toolbar=el('div',{className:'toolbar'},
-    s.section?null:el('div',{className:'group'},el('em',{},'Bild'),
-      tool(s.showImage?'Ausblenden':'Einblenden','Das Bild erscheint nicht in der Anleitung, der Text bleibt.',
+    s.section?null:el('div',{className:'group'},el('em',{},tr('Bild')),
+      tool(s.showImage?tr('Ausblenden'):tr('Einblenden'),tr('Das Bild erscheint nicht in der Anleitung, der Text bleibt.'),
         ()=>act(()=>pywebview.api.set_show_image(i,!s.showImage))),
-      s.showImage?tool('Lupe',s.loupe?'Dieser Schritt hat schon eine Lupe.':'Vergrößert eine Stelle im Bild.',
+      s.showImage?tool(tr('Lupe'),s.loupe?tr('Dieser Schritt hat schon eine Lupe.'):tr('Vergrößert eine Stelle im Bild.'),
         ()=>commit(i,{loupe:'new'}),{disabled:!!s.loupe}):null,
-      ...(s.showImage&&s.hasImage?[['black','Schwärzen','Macht eine Stelle unlesbar (schwarzer Balken). Danach im Bild aufziehen.'],
-        ['pixel','Verpixeln','Macht eine Stelle unlesbar (Mosaik). Danach im Bild aufziehen.']].map(([mode,label,tip])=>
+      ...(s.showImage&&s.hasImage?[['black',tr('Schwärzen'),tr('Macht eine Stelle unlesbar (schwarzer Balken). Danach im Bild aufziehen.')],
+        ['pixel',tr('Verpixeln'),tr('Macht eine Stelle unlesbar (Mosaik). Danach im Bild aufziehen.')]].map(([mode,label,tip])=>
           tool(label,tip,e=>arm(e,i,mode),{className:armed==mode?'on':'',ariaPressed:String(armed==mode)})):[]),
       s.showImage&&s.clickable?markPicker(s,i):null,
       s.showImage&&s.hasImage?moreMenu(s,i):null),
     s.showImage?shapeTools(s,i):null,
     s.showImage&&s.loupe?loupeTools(s,i):null,
-    el('div',{className:'group'},el('em',{},'Schritt'),
-      s.section?null:tool('Mit vorherigem zusammenführen','Beide Texte werden verbunden, dieses Bild bleibt.',
+    el('div',{className:'group'},el('em',{},tr('Schritt')),
+      s.section?null:tool(tr('Mit vorherigem zusammenführen'),tr('Beide Texte werden verbunden, dieses Bild bleibt.'),
         ()=>merge(i,i-1),{disabled:!canMerge(i,i-1)}),
-      s.section?null:tool('Neu aufnehmen','Diesen Schritt noch einmal vormachen. Die neue Aufnahme ersetzt ihn.',()=>recordInto(i,true)),
-      tool('Ab hier weiter aufnehmen','Weitere Schritte vormachen. Sie werden nach diesem Schritt eingefügt.',()=>recordInto(i,false)),
-      tool('Löschen','Entfernt Text und Bild. Rückgängig ist möglich.',remove,{className:'danger'}),
+      s.section?null:tool(tr('Neu aufnehmen'),tr('Diesen Schritt noch einmal vormachen. Die neue Aufnahme ersetzt ihn.'),()=>recordInto(i,true)),
+      tool(tr('Ab hier weiter aufnehmen'),tr('Weitere Schritte vormachen. Sie werden nach diesem Schritt eingefügt.'),()=>recordInto(i,false)),
+      tool(tr('Löschen'),tr('Entfernt Text und Bild. Rückgängig ist möglich.'),remove,{className:'danger'}),
       stepMenu(i)));
   const canvas=el('div',{className:'canvas'});
   showPicture(canvas);
-  const hint=armed?el('div',{className:'tip',role:'status'},HINTS[armed]+' Abbrechen mit Esc.'):null;
+  const hint=armed?el('div',{className:'tip',role:'status'},tr(HINTS[armed])+' '+tr('Abbrechen mit Esc.')):null;
   const failed=data.error?el('div',{className:'card error',role:'alert'},data.error):null;
   return el('div',{className:'editor'},list,el('div',{className:'card stage'},failed,text,toolbar,hint,canvas));
 }
@@ -737,46 +833,48 @@ async function runExport(){
   try{
     const r=await pywebview.api.export(chosen(opts.formats),chosen(opts.langs),chosen(opts.styles)[0],opts.title);
     if(r.error)problem=r.error;
-    else if(!r.files.length)problem='Der Export ist fehlgeschlagen. Ihre Schritte sind unverändert.\n'+r.failed.join('\n');
+    else if(!r.files.length)problem=tr('Der Export ist fehlgeschlagen. Ihre Schritte sind unverändert.')+'\n'+r.failed.join('\n');
     else{result=r;data.title=opts.title.trim()}
-  }catch(e){problem='Der Export ist fehlgeschlagen. Ihre Schritte sind unverändert.\n'+e}
+  }catch(e){problem=tr('Der Export ist fehlgeschlagen. Ihre Schritte sind unverändert.')+'\n'+e}
   busy=false;shown='';render();
 }
 function exportView(){
-  const back=el('button',{onclick:()=>go('edit')},'Zurück zum Bearbeiten');
+  const back=el('button',{onclick:()=>go('edit')},tr('Zurück zum Bearbeiten'));
   if(result)return el('div',{className:'export'},el('div',{className:'card done'},
-    el('div',{className:'check'},'✓'),el('h2',{},'Fertig!'),
+    el('div',{className:'check'},'✓'),el('h2',{},tr('Fertig!')),
     el('ul',{className:'files'},...result.files.map((f,i)=>el('li',{},f+' ',
-      result.files.length>1?el('button',{onclick:()=>pywebview.api.open_file(i)},'Öffnen'):null))),
+      result.files.length>1?el('button',{onclick:()=>pywebview.api.open_file(i)},tr('Öffnen')):null))),
     el('div',{className:'muted'},result.folder),
-    result.failed.length?el('div',{className:'card error',role:'alert'},'Nicht erstellt:\n'+result.failed.join('\n')):null,
+    result.failed.length?el('div',{className:'card error',role:'alert'},tr('Nicht erstellt:')+'\n'+result.failed.join('\n')):null,
     el('div',{className:'row'},
-      result.files.length==1?el('button',{className:'primary',onclick:()=>pywebview.api.open_file(0)},'Datei öffnen'):null,
-      el('button',{onclick:()=>pywebview.api.open_folder()},'Ordner öffnen'),back)));
+      result.files.length==1?el('button',{className:'primary',onclick:()=>pywebview.api.open_file(0)},tr('Datei öffnen')):null,
+      el('button',{onclick:()=>pywebview.api.open_folder()},tr('Ordner öffnen')),back)));
   return el('div',{className:'export'},
     problem?el('div',{className:'card error',role:'alert'},problem):null,
     el('div',{className:'card pane'},
-      el('fieldset',{},el('label',{className:'label',htmlFor:'title'},'Titel'),
-        el('input',{type:'text',id:'title',value:opts.title,placeholder:'Titel der Anleitung',oninput:e=>opts.title=e.target.value})),
-      chips('Format',opts.formats,'checkbox'),chips('Sprache',opts.langs,'checkbox'),chips('Stil',opts.styles,'radio'),
-      el('span',{className:'label'},'Speicherort'),
-      el('div',{className:'folder'},el('span',{},opts.folder),el('button',{onclick:chooseFolder},'Ändern')),
-      el('button',{className:'primary',disabled:busy,onclick:runExport},busy?'Wird exportiert …':'Jetzt exportieren')));
+      el('fieldset',{},el('label',{className:'label',htmlFor:'title'},tr('Titel')),
+        el('input',{type:'text',id:'title',value:opts.title,placeholder:tr('Titel der Anleitung'),oninput:e=>opts.title=e.target.value})),
+      chips(tr('Format'),opts.formats,'checkbox'),chips(tr('Sprache'),opts.langs,'checkbox'),chips(tr('Stil'),opts.styles,'radio'),
+      el('span',{className:'label'},tr('Speicherort')),
+      el('div',{className:'folder'},el('span',{},opts.folder),el('button',{onclick:chooseFolder},tr('Ändern'))),
+      el('button',{className:'primary',disabled:busy,onclick:runExport},busy?tr('Wird exportiert …'):tr('Jetzt exportieren'))));
 }
 function render(){
-  if(!data.steps.length&&!data.trash?.length&&!(view=='edit'&&data.canUndo))view='start';
+  if(view!='settings'&&!data.steps.length&&!data.trash?.length&&!(view=='edit'&&data.canUndo))view='start';
   sel=Math.min(sel,Math.max(0,data.steps.length-1));
-  const head=view=='start'?[el('div',{className:'logo'}),el('div',{className:'title'},'Stepwise')]
-    :view=='export'?[el('button',{onclick:()=>go('edit')},'‹ Zurück zum Bearbeiten'),el('div',{className:'title'},'Exportieren')]
-    :view=='doc'?[el('button',{onclick:()=>go('edit')},'‹ Zurück zum Bearbeiten'),el('div',{className:'title'},'Mehr zum Dokument'),savedNote()]
-    :[el('button',{onclick:()=>go('start')},'‹ Startseite'),titleField(),suggestion(),savedNote(),
-      el('button',{onclick:()=>go('doc'),title:'Einleitung, Abschluss und Dokumentkopf.'},'Mehr zum Dokument'+(docCount()?' ('+docCount()+')':'')),
-      el('button',{id:'undo',disabled:!data.canUndo,onclick:undo,title:'Letzte Änderung zurücknehmen (Strg + Z)'},'Rückgängig'),
-      el('button',{className:'primary',disabled:!data.steps.length,onclick:toExport},'Exportieren')];
+  const head=view=='start'?[el('div',{className:'logo'}),el('div',{className:'title'},'Stepwise'),
+      el('button',{onclick:toSettings,title:tr('Sprache, Aufnahme, Aussehen der Dokumente und mehr.')},tr('Einstellungen'))]
+    :view=='settings'?[el('button',{onclick:()=>go('start')},tr('‹ Startseite')),el('div',{className:'title'},tr('Einstellungen'))]
+    :view=='export'?[el('button',{onclick:()=>go('edit')},tr('‹ Zurück zum Bearbeiten')),el('div',{className:'title'},tr('Exportieren'))]
+    :view=='doc'?[el('button',{onclick:()=>go('edit')},tr('‹ Zurück zum Bearbeiten')),el('div',{className:'title'},tr('Mehr zum Dokument')),savedNote()]
+    :[el('button',{onclick:()=>go('start')},tr('‹ Startseite')),titleField(),suggestion(),savedNote(),
+      el('button',{onclick:()=>go('doc'),title:tr('Einleitung, Abschluss und Dokumentkopf.')},tr('Mehr zum Dokument')+(docCount()?' ('+docCount()+')':'')),
+      el('button',{id:'undo',disabled:!data.canUndo,onclick:undo,title:tr('Letzte Änderung zurücknehmen (Strg + Z)')},tr('Rückgängig')),
+      el('button',{className:'primary',disabled:!data.steps.length,onclick:toExport},tr('Exportieren'))];
   const top=document.querySelector('.list')?.scrollTop||0;
   document.getElementById('app').replaceChildren(el('header',{},...head.filter(Boolean)),
-    el('main',{className:shown==view?'':'enter'},view=='start'?startView():view=='export'?exportView():view=='doc'?docView():editView()));
-  const arrived=view=='start'&&shown!='start';
+    el('main',{className:shown==view?'':'enter'},view=='start'?startView():view=='export'?exportView():view=='doc'?docView():view=='settings'?settingsView():editView()));
+  const arrived=view=='start'&&(shown!='start'||!library);
   shown=view;
   if(arrived)loadLibrary();
   const list=document.querySelector('.list'); if(list)list.scrollTop=top;
@@ -789,7 +887,7 @@ addEventListener('keydown',e=>{
   if(e.key=='Delete'&&data.steps.length){e.preventDefault();remove()}
 });
 // Sind beim Start schon Schritte da (Demo), direkt zum Bearbeiten
-addEventListener('pywebviewready',async()=>{await refresh();if(data.steps.length){view='edit';render()}});
+addEventListener('pywebviewready',async()=>{await loadUi();await refresh();if(data.steps.length){view='edit';render()}});
 // Klick daneben schließt die Auswahl
 addEventListener('click',e=>{
   if(!e.target.isConnected)return;

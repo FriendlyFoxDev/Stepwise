@@ -1,0 +1,814 @@
+{
+ "Zeigen statt erklären.": [
+  "Show, don't explain.",
+  "Arată, nu explica."
+ ],
+ "Stepwise schreibt mit.": [
+  "Stepwise writes it down.",
+  "Stepwise notează tot."
+ ],
+ "Einmal vormachen, fertig ist die Anleitung.": [
+  "Do it once and your guide is ready.",
+  "Arată o singură dată și ghidul e gata."
+ ],
+ "Aufnahme starten": [
+  "Start recording",
+  "Începe înregistrarea"
+ ],
+ "Beenden mit ": [
+  "Stop with ",
+  "Oprire cu"
+ ],
+ "Zurück zur geöffneten Anleitung": [
+  "Back to the open guide",
+  "Înapoi la ghidul deschis"
+ ],
+ "Letzte Anleitungen": [
+  "Recent guides",
+  "Ghiduri recente"
+ ],
+ "Datei öffnen …": [
+  "Open file …",
+  "Deschide fișier …"
+ ],
+ "Eine gespeicherte .stepwise-Datei öffnen.": [
+  "Open a saved .stepwise file.",
+  "Deschide un fișier .stepwise salvat."
+ ],
+ "Noch keine. Jede Aufnahme landet automatisch hier.": [
+  "None yet. Every recording lands here automatically.",
+  "Încă niciunul. Fiecare înregistrare apare automat aici."
+ ],
+ "Anleitung ohne Titel": [
+  "Untitled guide",
+  "Ghid fără titlu"
+ ],
+ "„{name}“ endgültig löschen?": [
+  "Delete “{name}” for good?",
+  "Ștergi definitiv „{name}”?"
+ ],
+ "Das lässt sich nicht rückgängig machen.": [
+  "This cannot be undone.",
+  "Această acțiune nu poate fi anulată."
+ ],
+ "Anleitung öffnen und weiter bearbeiten.": [
+  "Open the guide and keep editing.",
+  "Deschide ghidul și continuă editarea."
+ ],
+ "{n} Schritt": [
+  "{n} step",
+  "{n} pas"
+ ],
+ "{n} Schritte": [
+  "{n} steps",
+  "{n} pași"
+ ],
+ "Diese Anleitung endgültig löschen.": [
+  "Delete this guide for good.",
+  "Șterge definitiv acest ghid."
+ ],
+ "{name} löschen": [
+  "Delete {name}",
+  "Șterge {name}"
+ ],
+ "Löschen": [
+  "Delete",
+  "Șterge"
+ ],
+ "Sie müssen nichts selbst speichern.": [
+  "You never have to save anything yourself.",
+  "Nu trebuie să salvezi nimic manual."
+ ],
+ "Nicht gespeichert!": [
+  "Not saved!",
+  "Nesalvat!"
+ ],
+ "✓ Automatisch gespeichert": [
+  "✓ Saved automatically",
+  "✓ Salvat automat"
+ ],
+ "Neue Anleitung": [
+  "New guide",
+  "Ghid nou"
+ ],
+ "Titel der Anleitung": [
+  "Guide title",
+  "Titlul ghidului"
+ ],
+ "Titel der Anleitung. Klicken und tippen.": [
+  "Guide title. Click and type.",
+  "Titlul ghidului. Clic și scrie."
+ ],
+ "Diesen Titel übernehmen": [
+  "Use this title",
+  "Folosește acest titlu"
+ ],
+ "Vorschlag": [
+  "Suggestion",
+  "Sugestie"
+ ],
+ "Einleitung": [
+  "Introduction",
+  "Introducere"
+ ],
+ "Steht vor dem ersten Schritt, z. B. wofür die Anleitung gut ist.": [
+  "Appears before the first step, e.g. what the guide is for.",
+  "Apare înaintea primului pas, de ex. la ce folosește ghidul."
+ ],
+ "Abschluss": [
+  "Closing",
+  "Încheiere"
+ ],
+ "Steht nach dem letzten Schritt, z. B. wen man bei Fragen erreicht.": [
+  "Appears after the last step, e.g. whom to ask.",
+  "Apare după ultimul pas, de ex. pe cine întrebi."
+ ],
+ "Dokumentkopf (z. B. für die Qualitätssicherung)": [
+  "Document header (e.g. for quality assurance)",
+  "Antet document (de ex. pentru asigurarea calității)"
+ ],
+ "Leere Felder erscheinen nicht. Alles wird automatisch gespeichert.": [
+  "Empty fields are left out. Everything is saved automatically.",
+  "Câmpurile goale nu apar. Totul se salvează automat."
+ ],
+ "Fertig": [
+  "Done",
+  "Gata"
+ ],
+ "Abschnittsüberschriften einfügen.": [
+  "Insert section headings.",
+  "Inserează titluri de secțiune."
+ ],
+ "Mehr ▾": [
+  "More ▾",
+  "Mai mult ▾"
+ ],
+ "Abschnitt davor": [
+  "Section before",
+  "Secțiune înainte"
+ ],
+ "Überschrift vor diesem Schritt einfügen.": [
+  "Insert a heading before this step.",
+  "Inserează un titlu înaintea acestui pas."
+ ],
+ "Abschnitt danach": [
+  "Section after",
+  "Secțiune după"
+ ],
+ "Überschrift nach diesem Schritt einfügen.": [
+  "Insert a heading after this step.",
+  "Inserează un titlu după acest pas."
+ ],
+ "Neuer Abschnitt": [
+  "New section",
+  "Secțiune nouă"
+ ],
+ "(ohne Überschrift)": [
+  "(no heading)",
+  "(fără titlu)"
+ ],
+ "Abschnittsüberschrift – ohne Bild.": [
+  "Section heading – no picture.",
+  "Titlu de secțiune – fără imagine."
+ ],
+ "Bild ausgeblendet. In der Anleitung steht nur der Text.": [
+  "Picture hidden. The guide shows the text only.",
+  "Imagine ascunsă. Ghidul conține doar textul."
+ ],
+ "Papierkorb": [
+  "Recycle bin",
+  "Coș de reciclare"
+ ],
+ "Beim Aufnehmen aussortiert: Klicks ohne erkennbares Ziel und doppelte Klicks.": [
+  "Sorted out while recording: clicks without a target and repeated clicks.",
+  "Eliminate la înregistrare: clicuri fără țintă și clicuri repetate."
+ ],
+ "Wieder als Schritt in die Anleitung nehmen.": [
+  "Put it back into the guide as a step.",
+  "Pune-l înapoi în ghid ca pas."
+ ],
+ "Zurückholen": [
+  "Restore",
+  "Restaurează"
+ ],
+ "Alle zurückholen": [
+  "Restore all",
+  "Restaurează tot"
+ ],
+ "Die Änderung hat nicht geklappt.": [
+  "The change did not work.",
+  "Modificarea nu a reușit."
+ ],
+ "Schritt gelöscht": [
+  "Step deleted",
+  "Pas șters"
+ ],
+ "Schritte zusammengeführt": [
+  "Steps merged",
+  "Pași combinați"
+ ],
+ "Zusammenführen": [
+  "Merge",
+  "Combină"
+ ],
+ "Rückgängig": [
+  "Undo",
+  "Anulează"
+ ],
+ "Schwärzung": [
+  "Black-out",
+  "Înnegrire"
+ ],
+ "Verpixelung": [
+  "Pixelation",
+  "Pixelare"
+ ],
+ "Automatisch erkannte {name} ziehen": [
+  "Drag automatically detected {name}",
+  "Trage {name} detectată automat"
+ ],
+ "{name} ziehen": [
+  "Drag {name}",
+  "Trage {name}"
+ ],
+ "{name} entfernen": [
+  "Remove {name}",
+  "Elimină {name}"
+ ],
+ "{name} entfernt": [
+  "{name} removed",
+  "{name} eliminată"
+ ],
+ "Größe ändern": [
+  "Resize",
+  "Redimensionează"
+ ],
+ "Anfang ziehen": [
+  "Drag start",
+  "Trage începutul"
+ ],
+ "Spitze ziehen": [
+  "Drag tip",
+  "Trage vârful"
+ ],
+ "Klickmarke ziehen": [
+  "Drag click marker",
+  "Trage marcajul de clic"
+ ],
+ "Vergrößerte Stelle ziehen": [
+  "Drag magnified spot",
+  "Trage zona mărită"
+ ],
+ "Lupe ziehen": [
+  "Drag magnifier",
+  "Trage lupa"
+ ],
+ "Größe der Lupe ziehen": [
+  "Drag to resize magnifier",
+  "Trage pentru mărimea lupei"
+ ],
+ "Lupe entfernen": [
+  "Remove magnifier",
+  "Elimină lupa"
+ ],
+ "Markierung": [
+  "Marker",
+  "Marcaj"
+ ],
+ "Pfeil": [
+  "Arrow",
+  "Săgeată"
+ ],
+ "Textschild": [
+  "Text label",
+  "Etichetă text"
+ ],
+ "Nummer": [
+  "Number",
+  "Număr"
+ ],
+ "Jetzt im Bild einen Bereich aufziehen.": [
+  "Now drag an area in the picture.",
+  "Trage acum o zonă în imagine."
+ ],
+ "Jetzt den Teil des Bildes aufziehen, der übrig bleiben soll.": [
+  "Now drag the part of the picture to keep.",
+  "Trage acum partea din imagine care rămâne."
+ ],
+ "Jetzt den Pfeil aufziehen, die Spitze entsteht am Ende.": [
+  "Now drag the arrow; the tip is where you let go.",
+  "Trage acum săgeata; vârful apare la capăt."
+ ],
+ "Jetzt auf die Stelle für das Textschild klicken.": [
+  "Now click where the text label goes.",
+  "Clic acum unde vine eticheta."
+ ],
+ "Jetzt auf die Stelle für die Nummer klicken.": [
+  "Now click where the number goes.",
+  "Clic acum unde vine numărul."
+ ],
+ "Abbrechen mit Esc.": [
+  "Cancel with Esc.",
+  "Anulare cu Esc."
+ ],
+ "Standard": [
+  "Default",
+  "Standard"
+ ],
+ "Blau": [
+  "Blue",
+  "Albastru"
+ ],
+ "Grün": [
+  "Green",
+  "Verde"
+ ],
+ "Gelb": [
+  "Yellow",
+  "Galben"
+ ],
+ "Schwarz": [
+  "Black",
+  "Negru"
+ ],
+ "Weiß": [
+  "White",
+  "Alb"
+ ],
+ "Leuchtring": [
+  "Glow ring",
+  "Inel luminos"
+ ],
+ "Spotlight": [
+  "Spotlight",
+  "Reflector"
+ ],
+ "Mauszeiger": [
+  "Mouse pointer",
+  "Cursor"
+ ],
+ "Rahmen": [
+  "Frame",
+  "Cadru"
+ ],
+ "Keine": [
+  "None",
+  "Fără"
+ ],
+ "Klassisch": [
+  "Classic",
+  "Clasic"
+ ],
+ "Farbe": [
+  "Color",
+  "Culoare"
+ ],
+ "Eigene Farbe wählen": [
+  "Choose your own color",
+  "Alege propria culoare"
+ ],
+ "Eigene Farbe": [
+  "Custom color",
+  "Culoare proprie"
+ ],
+ "So wird die geklickte Stelle hervorgehoben. Im Bild lässt sie sich verschieben.": [
+  "How the clicked spot is highlighted. You can move it in the picture.",
+  "Cum este evidențiat locul clicului. Îl poți muta în imagine."
+ ],
+ "Klickmarke": [
+  "Click marker",
+  "Marcaj de clic"
+ ],
+ "Alle Schritte": [
+  "All steps",
+  "Toți pașii"
+ ],
+ "Nur dieser Schritt": [
+  "This step only",
+  "Doar acest pas"
+ ],
+ "Aussehen": [
+  "Look",
+  "Aspect"
+ ],
+ "Auffällig": [
+  "Bold",
+  "Vizibil"
+ ],
+ "Mit Leuchten und Verlauf.": [
+  "With glow and gradient.",
+  "Cu strălucire și degrade."
+ ],
+ "Schlicht": [
+  "Plain",
+  "Simplu"
+ ],
+ "Nur die Form, ohne Leuchten und Wellen.": [
+  "Just the shape, without glow and waves.",
+  "Doar forma, fără strălucire și unde."
+ ],
+ "Zuschneiden, Pfeil, Textschild und Nummern.": [
+  "Crop, arrow, text label and numbers.",
+  "Decupare, săgeată, etichetă și numere."
+ ],
+ "Zuschneiden": [
+  "Crop",
+  "Decupează"
+ ],
+ "Nur einen Teil des Bildes zeigen.": [
+  "Show only part of the picture.",
+  "Arată doar o parte din imagine."
+ ],
+ "Auf Klick zoomen": [
+  "Zoom to click",
+  "Zoom pe clic"
+ ],
+ "Schneidet automatisch rund um die geklickte Stelle zu.": [
+  "Crops automatically around the clicked spot.",
+  "Decupează automat în jurul locului clicului."
+ ],
+ "Ganzes Bild": [
+  "Whole picture",
+  "Imaginea întreagă"
+ ],
+ "Hebt Zuschnitt und Zoom wieder auf.": [
+  "Removes crop and zoom.",
+  "Anulează decuparea și zoomul."
+ ],
+ "Zeigt auf eine Stelle.": [
+  "Points at a spot.",
+  "Indică un loc."
+ ],
+ "Kurzer Hinweis direkt im Bild.": [
+  "A short note right in the picture.",
+  "O scurtă notă direct în imagine."
+ ],
+ "Nummerierte Stelle, unter dem Bild erklärt.": [
+  "Numbered spot, explained below the picture.",
+  "Loc numerotat, explicat sub imagine."
+ ],
+ "Text im Schild": [
+  "Text in the label",
+  "Textul din etichetă"
+ ],
+ "Erklärung": [
+  "Explanation",
+  "Explicație"
+ ],
+ "Entfernen": [
+  "Remove",
+  "Elimină"
+ ],
+ "Diese Markierung aus dem Bild nehmen.": [
+  "Take this marker out of the picture.",
+  "Scoate acest marcaj din imagine."
+ ],
+ "Lupe": [
+  "Magnifier",
+  "Lupă"
+ ],
+ "Kreis": [
+  "Circle",
+  "Cerc"
+ ],
+ "Rechteck": [
+  "Rectangle",
+  "Dreptunghi"
+ ],
+ "Runde Lupe.": [
+  "Round magnifier.",
+  "Lupă rotundă."
+ ],
+ "Abgerundetes Viereck, gut für Textzeilen. Breite und Höhe einzeln ziehbar.": [
+  "Rounded rectangle, good for lines of text. Drag width and height separately.",
+  "Dreptunghi rotunjit, bun pentru rânduri de text. Lățimea și înălțimea se trag separat."
+ ],
+ "Wie stark die Lupe vergrößert.": [
+  "How strongly the magnifier enlarges.",
+  "Cât de mult mărește lupa."
+ ],
+ "Strahl": [
+  "Beam",
+  "Fascicul"
+ ],
+ "Wie kräftig der Lichtstrahl ist. Ganz links ist er unsichtbar.": [
+  "How strong the beam is. Far left makes it invisible.",
+  "Cât de puternic e fasciculul. Complet la stânga e invizibil."
+ ],
+ "Klickmarke zeigen": [
+  "Show click marker",
+  "Arată marcajul"
+ ],
+ "Die Klickmarke auch in der Lupe zeigen: so sieht man, wo genau geklickt wird.": [
+  "Show the click marker inside the magnifier, so you see exactly where to click.",
+  "Arată marcajul și în lupă, ca să se vadă exact unde se face clic."
+ ],
+ "Lupe aus diesem Bild nehmen.": [
+  "Take the magnifier out of this picture.",
+  "Scoate lupa din această imagine."
+ ],
+ "Ziehen: zwischen Schritte = umsortieren, auf den Nachbarn = zusammenführen": [
+  "Drag between steps to reorder, onto a neighbor to merge",
+  "Trage între pași pentru reordonare, peste vecin pentru combinare"
+ ],
+ "Keine Schritte. Mit „Rückgängig“ oder aus dem Papierkorb holen Sie sie zurück.": [
+  "No steps. Get them back with “Undo” or from the recycle bin.",
+  "Niciun pas. Îi recuperezi cu „Anulează” sau din coș."
+ ],
+ "Tipp: Einen Schritt auf seinen Nachbarn ziehen führt beide zusammen. Dazwischen ablegen sortiert um.": [
+  "Tip: drag a step onto its neighbor to merge them. Drop it between steps to reorder.",
+  "Sfat: trage un pas peste vecin pentru a-i combina. Lasă-l între pași pentru reordonare."
+ ],
+ "Text des Schritts": [
+  "Step text",
+  "Textul pasului"
+ ],
+ "Klicken und tippen. Leer lassen stellt den automatischen Text wieder her.": [
+  "Click and type. Leave empty to restore the automatic text.",
+  "Clic și scrie. Lasă gol pentru textul automat."
+ ],
+ "Bild": [
+  "Picture",
+  "Imagine"
+ ],
+ "Ausblenden": [
+  "Hide",
+  "Ascunde"
+ ],
+ "Einblenden": [
+  "Show",
+  "Afișează"
+ ],
+ "Das Bild erscheint nicht in der Anleitung, der Text bleibt.": [
+  "The picture is left out of the guide, the text stays.",
+  "Imaginea nu apare în ghid, textul rămâne."
+ ],
+ "Dieser Schritt hat schon eine Lupe.": [
+  "This step already has a magnifier.",
+  "Acest pas are deja o lupă."
+ ],
+ "Vergrößert eine Stelle im Bild.": [
+  "Magnifies a spot in the picture.",
+  "Mărește un loc din imagine."
+ ],
+ "Schwärzen": [
+  "Black out",
+  "Înnegrește"
+ ],
+ "Macht eine Stelle unlesbar (schwarzer Balken). Danach im Bild aufziehen.": [
+  "Makes a spot unreadable (black bar). Then drag in the picture.",
+  "Face un loc ilizibil (bară neagră). Apoi trage în imagine."
+ ],
+ "Verpixeln": [
+  "Pixelate",
+  "Pixelează"
+ ],
+ "Macht eine Stelle unlesbar (Mosaik). Danach im Bild aufziehen.": [
+  "Makes a spot unreadable (mosaic). Then drag in the picture.",
+  "Face un loc ilizibil (mozaic). Apoi trage în imagine."
+ ],
+ "Schritt": [
+  "Step",
+  "Pas"
+ ],
+ "Mit vorherigem zusammenführen": [
+  "Merge with previous",
+  "Combină cu precedentul"
+ ],
+ "Beide Texte werden verbunden, dieses Bild bleibt.": [
+  "Both texts are joined, this picture stays.",
+  "Textele se unesc, imaginea aceasta rămâne."
+ ],
+ "Neu aufnehmen": [
+  "Record again",
+  "Reînregistrează"
+ ],
+ "Diesen Schritt noch einmal vormachen. Die neue Aufnahme ersetzt ihn.": [
+  "Do this step again. The new recording replaces it.",
+  "Refă acest pas. Noua înregistrare îl înlocuiește."
+ ],
+ "Ab hier weiter aufnehmen": [
+  "Continue recording here",
+  "Continuă de aici"
+ ],
+ "Weitere Schritte vormachen. Sie werden nach diesem Schritt eingefügt.": [
+  "Record more steps. They are inserted after this one.",
+  "Înregistrează pași noi. Se inserează după acesta."
+ ],
+ "Entfernt Text und Bild. Rückgängig ist möglich.": [
+  "Removes text and picture. You can undo it.",
+  "Elimină textul și imaginea. Se poate anula."
+ ],
+ "Der Export ist fehlgeschlagen. Ihre Schritte sind unverändert.": [
+  "The export failed. Your steps are unchanged.",
+  "Exportul a eșuat. Pașii tăi sunt neschimbați."
+ ],
+ "Zurück zum Bearbeiten": [
+  "Back to editing",
+  "Înapoi la editare"
+ ],
+ "Fertig!": [
+  "Done!",
+  "Gata!"
+ ],
+ "Öffnen": [
+  "Open",
+  "Deschide"
+ ],
+ "Nicht erstellt:": [
+  "Not created:",
+  "Necreate:"
+ ],
+ "Datei öffnen": [
+  "Open file",
+  "Deschide fișierul"
+ ],
+ "Ordner öffnen": [
+  "Open folder",
+  "Deschide dosarul"
+ ],
+ "Titel": [
+  "Title",
+  "Titlu"
+ ],
+ "Format": [
+  "Format",
+  "Format"
+ ],
+ "Sprache": [
+  "Language",
+  "Limbă"
+ ],
+ "Stil": [
+  "Style",
+  "Stil"
+ ],
+ "Speicherort": [
+  "Location",
+  "Locație"
+ ],
+ "Ändern": [
+  "Change",
+  "Schimbă"
+ ],
+ "Wird exportiert …": [
+  "Exporting …",
+  "Se exportă …"
+ ],
+ "Jetzt exportieren": [
+  "Export now",
+  "Exportă acum"
+ ],
+ "‹ Zurück zum Bearbeiten": [
+  "‹ Back to editing",
+  "‹ Înapoi la editare"
+ ],
+ "Exportieren": [
+  "Export",
+  "Exportă"
+ ],
+ "Mehr zum Dokument": [
+  "Document details",
+  "Detalii document"
+ ],
+ "‹ Startseite": [
+  "‹ Home",
+  "‹ Acasă"
+ ],
+ "Einleitung, Abschluss und Dokumentkopf.": [
+  "Introduction, closing and document header.",
+  "Introducere, încheiere și antet."
+ ],
+ "Letzte Änderung zurücknehmen (Strg + Z)": [
+  "Undo the last change (Ctrl + Z)",
+  "Anulează ultima modificare (Ctrl + Z)"
+ ],
+ "Einstellungen": [
+  "Settings",
+  "Setări"
+ ],
+ "Sprache, Aufnahme, Aussehen der Dokumente und mehr.": [
+  "Language, recording, document look and more.",
+  "Limbă, înregistrare, aspectul documentelor și altele."
+ ],
+ "Von der Firma vorgegeben": [
+  "Set by your company",
+  "Stabilit de firmă"
+ ],
+ "Jetzt Tasten drücken …": [
+  "Press the keys now …",
+  "Apasă tastele acum …"
+ ],
+ "Zeit, Schritte und Knöpfe für Pause, Notiz, Foto und Stopp. Erscheint nie auf den Bildern.": [
+  "Time, steps and buttons for pause, note, photo and stop. Never appears in the pictures.",
+  "Timp, pași și butoane pentru pauză, notă, foto și stop. Nu apare niciodată în imagini."
+ ],
+ "Farbe der Klickmarke": [
+  "Click marker color",
+  "Culoarea marcajului"
+ ],
+ "Ohne Wahl in der Firmenfarbe.": [
+  "Uses the brand color unless you pick one.",
+  "Fără alegere, în culoarea firmei."
+ ],
+ "Schlichte Klickmarke": [
+  "Plain click marker",
+  "Marcaj simplu"
+ ],
+ "Pause": [
+  "Pause",
+  "Pauză"
+ ],
+ "Weiter": [
+  "Resume",
+  "Continuă"
+ ],
+ "Pausiert": [
+  "Paused",
+  "În pauză"
+ ],
+ "Notiz": [
+  "Note",
+  "Notă"
+ ],
+ "Foto": [
+  "Photo",
+  "Foto"
+ ],
+ "Stopp": [
+  "Stop",
+  "Stop"
+ ],
+ "Aufnahme anhalten oder fortsetzen": [
+  "Pause or resume recording",
+  "Pune pauză sau continuă"
+ ],
+ "Hinweis als eigenen Schritt schreiben": [
+  "Write a note as its own step",
+  "Scrie o notă ca pas separat"
+ ],
+ "Bildschirmfoto als eigenen Schritt festhalten": [
+  "Capture a screenshot as its own step",
+  "Salvează o captură ca pas separat"
+ ],
+ "Aufnahme beenden": [
+  "Stop recording",
+  "Oprește înregistrarea"
+ ],
+ "Notiz hinzufügen": [
+  "Add note",
+  "Adaugă o notă"
+ ],
+ "Sie erscheint als eigener Schritt. Die Aufnahme wartet so lange.": [
+  "It appears as its own step. Recording waits meanwhile.",
+  "Apare ca pas separat. Înregistrarea așteaptă între timp."
+ ],
+ "Abbrechen (Esc)": [
+  "Cancel (Esc)",
+  "Anulează (Esc)"
+ ],
+ "Hinzufügen (Enter)": [
+  "Add (Enter)",
+  "Adaugă (Enter)"
+ ],
+ "Die Anleitung konnte nicht gespeichert werden.": [
+  "The guide could not be saved.",
+  "Ghidul nu a putut fi salvat."
+ ],
+ "Diese Anleitung lässt sich nicht öffnen.": [
+  "This guide cannot be opened.",
+  "Acest ghid nu poate fi deschis."
+ ],
+ "„{name}“ lässt sich nicht öffnen.": [
+  "“{name}” cannot be opened.",
+  "„{name}” nu poate fi deschis."
+ ],
+ "Einfach": [
+  "Simple",
+  "Simplu"
+ ],
+ "Modern": [
+  "Modern",
+  "Modern"
+ ],
+ "Premium": [
+  "Premium",
+  "Premium"
+ ],
+ "Es gibt noch keine Schritte.": [
+  "There are no steps yet.",
+  "Încă nu există pași."
+ ],
+ "Bitte mindestens ein Format und eine Sprache wählen.": [
+  "Please choose at least one format and one language.",
+  "Alege cel puțin un format și o limbă."
+ ],
+ "Der Speicherort ist nicht nutzbar. Bitte einen anderen wählen.": [
+  "This location cannot be used. Please choose another.",
+  "Locația nu poate fi folosită. Alege alta."
+ ],
+ "Stepwise Anleitung": [
+  "Stepwise guide",
+  "Ghid Stepwise"
+ ]
+}

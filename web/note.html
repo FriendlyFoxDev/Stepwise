@@ -11,12 +11,17 @@ div{display:flex;gap:8px;justify-content:flex-end}
 button{font:inherit;font-weight:600;color:#fff;border:0;border-radius:99px;padding:8px 18px;cursor:pointer;background:#ffffff1c}
 button.go{background:linear-gradient(135deg,#ff7a59,#ff3d77 55%,#b14cff)}button:focus-visible{outline:2px solid #fff}
 </style>
-<label for="text">Notiz hinzufügen<small>Sie erscheint als eigener Schritt. Die Aufnahme wartet so lange.</small></label>
+<label for="text"><span id="head">Notiz hinzufügen</span><small id="sub">Sie erscheint als eigener Schritt. Die Aufnahme wartet so lange.</small></label>
 <textarea id="text" maxlength="2000"></textarea>
-<div><button onclick="done('')">Abbrechen (Esc)</button><button class="go" onclick="done(box.value)">Hinzufügen (Enter)</button></div>
+<div><button id="no" onclick="done('')">Abbrechen (Esc)</button><button id="yes" class="go" onclick="done(box.value)">Hinzufügen (Enter)</button></div>
 <script>
 const box=document.getElementById('text');
-function reset(){box.value='';box.focus()}
+function reset(texts={}){
+  const tr=s=>texts[s]||s, set=(id,s)=>{document.getElementById(id).textContent=tr(s)};
+  set('head','Notiz hinzufügen');set('sub','Sie erscheint als eigener Schritt. Die Aufnahme wartet so lange.');
+  set('no','Abbrechen (Esc)');set('yes','Hinzufügen (Enter)');
+  box.value='';box.focus();
+}
 function done(text){pywebview.api.note_done(text)}
 addEventListener('keydown',e=>{
   if(e.key=='Escape'){e.preventDefault();done('')}

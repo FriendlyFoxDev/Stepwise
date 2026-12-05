@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Jede heutige Einstellung ist vorhanden
-- [ ] Zentral vorgegebene Werte gelten bei jedem Start
-- [ ] Vorhandene Einstellungen werden übernommen
+- [x] Jede heutige Einstellung ist vorhanden
+- [x] Zentral vorgegebene Werte gelten bei jedem Start
+- [x] Vorhandene Einstellungen werden übernommen
+
+2026-12-05: Vom Nutzer getestet und bestätigt.

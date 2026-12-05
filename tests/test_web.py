@@ -683,5 +683,87 @@ class Export(unittest.TestCase):
         self.assertEqual(len(self.c.guide.steps), 1)
 
 
+class Settings(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        patcher = mock.patch.dict(os.environ, {"APPDATA": self.dir})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.c = web.Controller(sw.load_settings(), library=os.path.join(self.dir, "guides"))
+
+    def test_every_setting_is_shown_and_saved(self):
+        view = self.c.settings_view()
+        shown = set(view["values"]) | {k for k, _ in view["hotkeys"]} | {"logo"}
+        internal = {"last_dir", "doc_style", "formats", "export_langs", "schema"}  # Wahl der Exportseite
+        self.assertEqual(set(sw.default_settings()) - shown - internal, set())
+        self.c.set_setting("sounds", False)
+        self.c.set_setting("loupe_zoom", 99)
+        self.c.set_setting("capture_mode", "screen")
+        loaded = sw.load_settings()
+        self.assertEqual((loaded["sounds"], loaded["loupe_zoom"], loaded["capture_mode"]), (False, 5.0, "screen"))
+
+    def test_wrong_values_are_ignored(self):
+        before = dict(self.c.s)
+        for key, value in (("sounds", "nein"), ("capture_mode", "x"), ("brand_color", "rot"),
+                           ("export_dir", "C:/x"), ("unbekannt", 1)):
+            self.c.set_setting(key, value)
+        self.assertEqual(self.c.s, before)
+
+    def test_company_values_win_at_every_start(self):
+        path = os.path.join(self.dir, "firma.json")
+        sw.write_central(path, dict(sw.default_settings(), brand_color="#112233"))
+        self.c.set_path("central_file", path)
+        self.assertIn("brand_color", self.c.settings_view()["locked"])
+        self.c.set_setting("brand_color", "#ff0000")
+        self.assertEqual(self.c.s["brand_color"], "#112233")
+        self.assertEqual(sw.load_settings()["brand_color"], "#112233")
+
+    def test_existing_settings_are_taken_over(self):
+        sw.save_settings(dict(sw.default_settings(), ui_lang="en", hotkey_stop="ctrl+f2"))
+        view = web.Controller(sw.load_settings(), library=self.dir).settings_view()
+        self.assertEqual(view["values"]["ui_lang"], "en")
+        self.assertIn("F2", dict(view["hotkeys"])["hotkey_stop"])
+
+    def test_hotkeys(self):
+        old = self.c.s["hotkey_stop"]
+        self.assertTrue(self.c.set_hotkey("hotkey_stop", ord("A"), [])["error"])        # ohne Strg/Alt
+        pause = self.c.s["hotkey_pause"].split("+")
+        self.c.set_setting("sounds", True)
+        self.assertEqual(self.c.s["hotkey_stop"], old)
+        self.c.set_hotkey("hotkey_stop", ord("K"), ["ctrl", "alt"])
+        self.assertEqual(set(self.c.s["hotkey_stop"].split("+")), {"ctrl", "alt", "k"})
+        self.assertTrue(self.c.set_hotkey("hotkey_pause", ord("K"), ["alt", "ctrl"])["error"])  # doppelt
+        self.assertEqual(self.c.s["hotkey_pause"].split("+"), pause)
+
+    def test_logo_is_copied(self):
+        source = os.path.join(self.dir, "logo.png")
+        Image.new("RGB", (1800, 400), "red").save(source)
+        view = self.c.set_path("logo", source)
+        self.assertTrue(view["logo"].startswith("data:image"))
+        self.assertNotEqual(self.c.s["logo"], source)
+        self.assertEqual(self.c.set_setting("logo", "")["logo"], None)
+
+    def test_surface_language(self):
+        self.c.set_setting("ui_lang", "ro")
+        self.assertEqual(self.c.ui()["texts"]["Einstellungen"], "Setări")
+        self.c.add_section(0)
+        self.assertEqual(self.c.guide.steps[0]["title"], "Secțiune nouă")
+
+    def test_every_surface_text_is_translated(self):
+        pattern = r"\btr\(\s*(?:[^()']*\?)?\s*'((?:[^'\\\n]|\\.)*)'(?:\s*:\s*'((?:[^'\\\n]|\\.)*)')?"
+        used = set()
+        for name in ("index.html", "overlay.html", "note.html"):
+            with open(os.path.join(web.WEB, name), encoding="utf-8") as f:
+                page = f.read()
+            for match in re.findall(pattern, page):
+                used |= {t for t in match if t}
+            for const in re.findall(r"^const (?:HINTS|SHAPES|COLORS|MARKS)=(.*)$", page, re.M):
+                used |= {t for t in re.findall(r"'([A-ZÄÖÜ][^']*)'", const)}
+        with open(os.path.join(os.path.dirname(web.WEB), "stepwise_web.py"), encoding="utf-8") as f:
+            used |= set(re.findall(r'\.t\("([^"]+)"', f.read()))
+        self.assertGreater(len(used), 150)
+        self.assertEqual(sorted(used - set(web.I18N)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

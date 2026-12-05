@@ -15,24 +15,27 @@ button.stop{background:linear-gradient(135deg,#ff7a59,#ff3d77 55%,#b14cff)}body.
 <button id="shot" onclick="pywebview.api.shot()">Foto</button>
 <button id="s" class="stop" onclick="pywebview.api.stop()">■ Stopp</button>
 <script>
-let seconds=0, last=Date.now(), paused=false;
+let seconds=0, last=Date.now(), paused=false, TEXTS={};
+const tr=(s,v={})=>Object.entries(v).reduce((r,[k,x])=>r.replace('{'+k+'}',x),TEXTS[s]||s);
 const $=id=>document.getElementById(id);
 function show(){const s=Math.floor(seconds);$('t').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 // die Uhr steht während der Pause
 function tick(){const now=Date.now();if(!paused)seconds+=(now-last)/1000;last=now;show()}
 function count(n,isPaused){
   tick();paused=!!isPaused;document.body.classList.toggle('paused',paused);
-  $('p').textContent=paused?'Weiter':'Pause';
-  $('n').textContent=paused?'Pausiert':n+(n==1?' Schritt':' Schritte');
+  $('p').textContent=paused?tr('Weiter'):tr('Pause');
+  $('n').textContent=paused?tr('Pausiert'):tr(n==1?'{n} Schritt':'{n} Schritte',{n});
 }
 // keys: Tastenkürzel zum Erklären beim Darüberfahren
-function reset(keys){
+function reset(keys,texts){
+  TEXTS=texts||{};
+  $('note').textContent=tr('Notiz');$('shot').textContent=tr('Foto');$('s').textContent='■ '+tr('Stopp');
   seconds=0;last=Date.now();count(0,false);
   if(!keys)return;
-  $('p').title='Aufnahme anhalten oder fortsetzen ('+keys.pause+')';
-  $('note').title='Hinweis als eigenen Schritt schreiben ('+keys.note+')';
-  $('shot').title='Bildschirmfoto als eigenen Schritt festhalten ('+keys.shot+')';
-  $('s').title='Aufnahme beenden ('+keys.stop+')';
+  $('p').title=tr('Aufnahme anhalten oder fortsetzen')+' ('+keys.pause+')';
+  $('note').title=tr('Hinweis als eigenen Schritt schreiben')+' ('+keys.note+')';
+  $('shot').title=tr('Bildschirmfoto als eigenen Schritt festhalten')+' ('+keys.shot+')';
+  $('s').title=tr('Aufnahme beenden')+' ('+keys.stop+')';
 }
 setInterval(tick,500);
 </script>
