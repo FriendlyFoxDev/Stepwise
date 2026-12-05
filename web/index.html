@@ -47,7 +47,7 @@ kbd{font-family:inherit;font-size:12px;font-weight:600;border:1px solid var(--li
 .text{font-size:20px;font-weight:700;padding:10px 14px;border-radius:14px;background:var(--hover)}
 .canvas{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
 .export{max-width:620px;margin:0 auto;padding:8px 20px 30px}
-.pane{padding:24px}
+.pane{padding:24px}.export.wide{padding-bottom:10px}.share{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.share small{display:block;margin-top:8px;font-size:12px;color:var(--muted)}
 .export.wide{max-width:1500px;width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);gap:16px;align-items:start}.export.wide>.error{grid-column:1/-1}
 .preview{position:sticky;top:12px;height:calc(100vh - 110px);display:flex;flex-direction:column;overflow:hidden}
 .preview .bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px 14px}.preview .bar b{margin-right:8px}.preview .gap{flex:1}
@@ -826,7 +826,7 @@ function editView(){
 }
 async function toExport(){
   await flush();hideToast();
-  opts=await pywebview.api.export_options();result=null;problem='';
+  opts=await pywebview.api.export_options();result=null;problem='';fileNote='';
   prev.fmt=null;prev.key='';                      // Schritte können sich geändert haben
   go('export');
 }
@@ -876,6 +876,12 @@ function chips(legend,list,type,changed){
     el('input',{type,name:legend,checked:o[2],onchange:e=>{if(type=='radio')list.forEach(x=>x[2]=false);o[2]=e.target.checked;changed(o)}}),
     el('span',{},o[1]))));
 }
+let fileNote='';
+async function saveFile(){
+  const r=await pywebview.api.save_file_dialog(opts.title);
+  if(!r)return;
+  problem=r.error||'';fileNote=r.saved?'✓ '+tr('Gespeichert')+': '+r.saved:'';render();
+}
 async function chooseFolder(){opts.folder=await pywebview.api.choose_folder();render()}
 async function runExport(){
   busy=true;problem='';render();
@@ -909,7 +915,10 @@ function exportView(){
       chips(tr('Stil'),opts.styles,'radio',updatePreview),
       el('span',{className:'label'},tr('Speicherort')),
       el('div',{className:'folder'},el('span',{},opts.folder),el('button',{onclick:chooseFolder},tr('Ändern'))),
-      el('button',{className:'primary',disabled:busy,onclick:runExport},busy?tr('Wird exportiert …'):tr('Jetzt exportieren'))),
+      el('button',{className:'primary',disabled:busy,onclick:runExport},busy?tr('Wird exportiert …'):tr('Jetzt exportieren')),
+      el('div',{className:'share'},
+        el('button',{disabled:busy,onclick:saveFile},tr('Als Datei speichern …')),
+        el('small',{role:'status'},fileNote||tr('Für Kollegen zum Weiterbearbeiten. Die Datei enthält die ursprünglichen Bildschirmfotos: Geschwärztes lässt sich darin wieder aufdecken.')))),
     previewBox);
 }
 function render(){

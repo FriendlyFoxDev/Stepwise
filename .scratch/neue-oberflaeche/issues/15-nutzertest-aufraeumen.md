@@ -9,3 +9,5 @@
 - [ ] Beobachtete Stolperstellen sind notiert und behoben
 - [ ] Die exportierte Anleitung sieht ohne Nacharbeit gut aus
 - [ ] Die alte Oberfläche ist entfernt, README aktualisiert
+
+2026-12-05: Auf Wunsch des Nutzers vorgezogen: alte Oberfläche entfernt, README aktualisiert, „Als Datei speichern“ ergänzt. Der Test mit neuen Personen steht noch aus.

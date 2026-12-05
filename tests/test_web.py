@@ -795,5 +795,18 @@ class Preview(unittest.TestCase):
         self.assertTrue(self.c.preview("exe", "de", "modern", "")["error"])
 
 
+class SaveFile(unittest.TestCase):
+    def test_saved_file_opens_again_without_trash(self):
+        folder = tempfile.mkdtemp()
+        c = web.Controller(dict(SETTINGS), library=os.path.join(folder, "guides"))
+        self.assertTrue(c.save_file(os.path.join(folder, "leer.stepwise"), "")["error"])
+        c.guide.add_section(0, "Anfang")
+        c.guide.trash = [dict(c.guide.steps[0])]
+        result = c.save_file(os.path.join(folder, "Mein Ablauf"), " Titel ")
+        self.assertEqual(result, {"saved": "Mein Ablauf.stepwise"})
+        project = sw.load_project(os.path.join(folder, "Mein Ablauf.stepwise"))
+        self.assertEqual((project["title"], len(project["steps"]), project["trash"]), ("Titel", 1, []))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,3 +16,5 @@
 - Dritter Punkt offen: Alt/Neu-Vergleich der Bearbeitungsschritte war identisch; echte Aufnahme und Export wurden nicht von Hand geprüft.
 - Bildebenen (Zuschneiden, Markierungen, Lupe, Legende) und Dokumentangaben werden noch in der Oberfläche geändert.
 - Vorhandener Fehler (alt und neu): „Automatischer Text“ wird sofort überschrieben, wenn der Cursor nach dem Tippen noch im Textfeld steht.
+
+2026-12-05: Die alte Oberfläche ist entfernt; der Vergleich mit dem früheren Programm entfällt damit.

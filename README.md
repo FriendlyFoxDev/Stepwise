@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" width="880" alt="Stepwise main window">
+  <img src="docs/screenshot.png" width="880" alt="Editing a guide in Stepwise">
 </p>
 
 ---
@@ -27,7 +27,7 @@ Microsoft is retiring the Steps Recorder, and its output was never pretty. Stepw
 > **6. Select “High”.**
 > **7. Press [Ctrl] + [Enter].**
 
-You polish the result in a WYSIWYG editor and export a clean, well-designed guide in one click.
+You tidy up the result right on the picture and export a clean, well-designed guide in one click.
 
 <p align="center">
   <img src="docs/guide.png" width="880" alt="Exported guide in the Premium style">
@@ -36,7 +36,7 @@ You polish the result in a WYSIWYG editor and export a clean, well-designed guid
 ## Features
 
 **Recording**
-- Runs in the background. A small **recording indicator** at the top of the screen shows a timer and the step count. Hover over it to see all shortcuts and the Pause / Note / Stop buttons. It never appears in your screenshots.
+- Runs in the background. A small **recording bar** at the top of the screen shows a timer, the step count and buttons for Pause, Note, Photo and Stop; hover over a button to see its shortcut. It never appears in your screenshots.
 - **Written like a real guide**: “Click …”, “Type … into …”, “Select …” – formal or informal (German “Sie”/“du”, Romanian “dvs.”/“tu”), or as a plain log if you prefer.
 - **Smart steps**:
   - A click into a field, the text you type and a final <kbd>Enter</kbd>/<kbd>Tab</kbd> become **one** step.
@@ -54,22 +54,23 @@ You polish the result in a WYSIWYG editor and export a clean, well-designed guid
   - Typed text can be hidden completely.
 - Screenshot area: **active window** (incl. menus and dropdowns, without the taskbar), **full screen**, or **area around the click**.
 - Notes and extra screenshots via hotkey. Clicks without a target are moved to a **trash bin** you can restore from.
-- Crash recovery: an interrupted recording is offered for restore on the next start.
+- **Nothing to save by hand**: every guide is stored automatically while you record and edit, and appears under “Recent guides”.
 
 **Editing**
-- Step list on the left, selected step on the right exactly as it appears in the document. **Click the text and type**; changes apply instantly.
+- Step list on the left, selected step on the right with its picture exactly as it will be exported. **Click the text and type**; changes apply instantly.
 - Image tools: **crop, black out, pixelate**, plus **magnifier, arrow, text label and numbered markers**. Numbered markers get a **legend below the image** (“① Describe the problem …”) – real text in the document, translatable per language.
-- Everything you put on an image stays a separate layer: **click a mark to move or delete it**, any time.
+- Everything you put on an image stays a separate layer: **drag a mark to move it or remove it**, any time.
 - **Click marker style** of your choice – for the whole document or per step:
 
 <p align="center">
   <img src="docs/click-styles.png" width="720" alt="Click marker styles">
 </p>
 
+- **Merge two steps** by dragging one onto its neighbour.
 - **Re-record a single step** or **record more steps after any step** – no need to start over.
 - **Sections** (sub-headings), an **introduction**, a **conclusion** and an optional document header for controlled documents: document no., revision, author, reviewer, release date.
-- Drag & drop to reorder; <kbd>↑</kbd>/<kbd>↓</kbd> to navigate; full undo.
-- Projects (`.stepwise`) can be saved and exported again later in any language or style.
+- Drag & drop to reorder; <kbd>↑</kbd>/<kbd>↓</kbd> to navigate; undo.
+- Hand a guide to a colleague as a `.stepwise` file (**Export → Save as file**). The file contains the original screenshots, so blacked-out areas can be uncovered in it.
 
 **Export**
 
@@ -83,14 +84,17 @@ You polish the result in a WYSIWYG editor and export a clean, well-designed guid
 - Three styles:
   - **Simple:** a plain document.
   - **Modern:** soft shadows.
-  - **Premium:** cover page, timeline and large step numbers, with a magnifier on the click spot.
-- Your own **logo and brand colour**. The interface adopts the colour as well – in **light and dark mode**.
-- Several languages at once (`Guide_EN.pdf`, `Guide_DE.pdf`, …), a **Preview** button and an optional **default export folder**.
+  - **Premium:** cover page, timeline and large step numbers.
+- Your own **logo and brand colour** in the documents.
+- Several languages at once (`Guide_EN.pdf`, `Guide_DE.pdf`, …), a **live preview** (PDF, HTML, GIF) and an optional **default export folder**.
+- The interface speaks English, German and Romanian, in **light and dark mode**.
 
 <p align="center">
-  <img src="docs/indicator.png" width="300" alt="Recording indicator">
-  &nbsp;&nbsp;
-  <img src="docs/screenshot-dark.png" width="520" alt="Stepwise in dark mode">
+  <img src="docs/indicator.png" width="420" alt="Recording bar">
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-dark.png" width="880" alt="Export with live preview, dark mode">
 </p>
 
 ## Download
@@ -110,9 +114,10 @@ Pre-built files are attached to each [release](../../releases):
 | Pause / resume | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F11</kbd> |
 | Add a note | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F10</kbd> |
 | Screenshot as a step | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F9</kbd> |
-| Undo / Save / Open / Export / Preview | <kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>S</kbd> / <kbd>O</kbd> / <kbd>E</kbd> / <kbd>P</kbd> |
+| Undo while editing | <kbd>Ctrl</kbd> + <kbd>Z</kbd> |
+| Delete the selected step or mark | <kbd>Del</kbd> |
 
-The recording shortcuts can be changed under **Settings → General**. They are swallowed while recording, so they never reach the program you are documenting.
+The recording shortcuts can be changed under **Settings → Hotkeys**. They are swallowed while recording, so they never reach the program you are documenting.
 
 ## Build it yourself
 
@@ -172,8 +177,8 @@ Remove any entry you don't want to enforce.
 - **Antivirus:** a program that reads keyboard and mouse input globally looks like a keylogger to some scanners, and PyInstaller builds are sometimes flagged by mistake. Signing the EXE (see above) helps.
 - **Sensitive data detection** uses the Windows text recognition (Windows 10/11, the OCR language pack of your Windows language). If it is not available, the option simply does nothing.
 - **Elevated windows** (e.g. UAC prompts or programs run as administrator) can only be recorded if Stepwise itself runs as administrator.
-- **Recording indicator:** hiding a window from screenshots needs Windows 10 version 2004 or later. On older systems the indicator is left out automatically.
-- **Settings, recovery data and a log file** are stored in `%APPDATA%\Stepwise`.
+- **Recording bar:** hiding a window from screenshots needs Windows 10 version 2004 or later. On older systems the bar is left out automatically.
+- **Settings, your guides (with the original screenshots) and a log file** are stored in `%APPDATA%\Stepwise`. Guides stay until you delete them.
 
 ## Contributing
 

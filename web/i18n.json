@@ -826,5 +826,17 @@
  "Word, PowerPoint und Markdown sehen etwas anders aus als diese Vorschau.": [
   "Word, PowerPoint and Markdown look somewhat different from this preview.",
   "Word, PowerPoint și Markdown arată puțin diferit față de această previzualizare."
+ ],
+ "Gespeichert": [
+  "Saved",
+  "Salvat"
+ ],
+ "Als Datei speichern …": [
+  "Save as file …",
+  "Salvează ca fișier …"
+ ],
+ "Für Kollegen zum Weiterbearbeiten. Die Datei enthält die ursprünglichen Bildschirmfotos: Geschwärztes lässt sich darin wieder aufdecken.": [
+  "For colleagues to keep editing. The file contains the original screenshots: blacked-out areas can be uncovered in it.",
+  "Pentru colegi, ca să continue editarea. Fișierul conține capturile originale: zonele înnegrite pot fi dezvăluite."
  ]
 }

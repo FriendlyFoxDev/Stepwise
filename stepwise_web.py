@@ -594,6 +594,21 @@ class Controller:
         return {"files": [os.path.basename(p) for p in self.exported], "folder": self.folder,
                 "failed": [f"{sw.FORMAT_LABELS[f]}: {e}" for f, e in errors]}
 
+    def save_file(self, path, title):
+        """Anleitung als .stepwise-Datei zum Weitergeben. Ohne Papierkorb: er soll nicht unbemerkt mitgehen."""
+        if self.recording or not self.guide.steps:
+            return {"error": self.t("Es gibt noch keine Schritte.")}
+        if not path.lower().endswith(sw.PROJECT_EXT):
+            path += sw.PROJECT_EXT
+        self._join_scan()                    # automatisch Verpixeltes muss in der Datei stehen
+        try:
+            with self._lock:
+                sw.save_project(path, self.guide.steps, title.strip(), self.guide.doc)
+        except OSError as e:
+            sw.log(traceback.format_exc())
+            return {"error": self.t("Die Anleitung konnte nicht gespeichert werden.") + f"\n{e}"}
+        return {"saved": os.path.basename(path)}
+
     def preview(self, fmt, lang, style, title):
         """Dieselbe Datei wie beim Export, nur vorübergehend: so stimmt die Vorschau mit ihr überein."""
         if (fmt not in ("pdf", "html", "gif") or lang not in sw.LANGS
@@ -999,6 +1014,16 @@ class Api:
             return c.settings_view()
         path = picked if isinstance(picked, str) else picked[0]
         return c.make_central(path) if kind == "central_save" else c.set_path(kind, path)
+
+    def save_file_dialog(self, title):
+        import webview
+        picked = self._main.create_file_dialog(
+            webview.FileDialog.SAVE, directory=self._c.folder,
+            save_filename=sw.file_stem(str(title).strip(), self._c.s["ui_lang"]) + sw.PROJECT_EXT,
+            file_types=(self._c.t("Stepwise Anleitung") + " (*.stepwise)",))
+        if not picked:
+            return None
+        return self._c.save_file(picked if isinstance(picked, str) else picked[0], str(title))
 
     def import_dialog(self):
         import webview
