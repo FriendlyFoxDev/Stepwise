@@ -200,5 +200,18 @@ class TextSelection(unittest.TestCase):
         self.assertIn("end", step["click"])
 
 
+class Details(unittest.TestCase):
+    def test_no_window_or_program_line_in_guides(self):
+        self.addCleanup(sw.set_tone, "formal")
+        step = dict(kind="click", t=0, win={"kind": "window", "title": "Privates", "proc": "brave.exe"})
+        for tone in ("formal", "informal"):
+            sw.set_tone(tone)
+            self.assertEqual(sw.step_details(step, "de"), "")
+            self.assertEqual(sw.step_details(dict(step, kind="note"), "de"), sw.DOC["de"]["note"])
+        sw.set_tone("protocol")
+        self.assertIn("brave.exe", sw.step_details(step, "de"))
+        self.assertNotIn("Privates", sw.step_details(step, "de"))
+
+
 if __name__ == "__main__":
     unittest.main()

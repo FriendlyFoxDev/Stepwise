@@ -2360,7 +2360,6 @@ _G_LOC = {"de": {"taskbar": " in der Taskleiste", "desktop": " auf dem Desktop"}
           "en": {"taskbar": " on the taskbar", "desktop": " on the desktop"},
           "ro": {"taskbar": " în bara de activități", "desktop": " pe desktop"}}
 _G_IN = {"de": " in {t}", "en": " in {t}", "ro": " în {t}"}
-_G_PLACE = {"de": ("Seite {p}", "Fenster {w}"), "en": ("Page {p}", "Window {w}"), "ro": ("Pagina {p}", "Fereastra {w}")}
 MENU_SEP = " › "
 
 
@@ -2368,17 +2367,6 @@ def guide_texts(lang, tone):
     if lang == "en":
         return _G_EN
     return (_G_DE if lang == "de" else _G_RO)["informal" if tone == "informal" else "formal"]
-
-
-def place_label(win, lang):
-    """Seite bzw. Fenster für die Detailzeile (im Anleitungston steht es nicht im Satz)."""
-    if not win or win.get("kind") in ("taskbar", "desktop"):
-        return None
-    pg, wn = _G_PLACE[lang]
-    if win.get("page"):
-        return pg.format(p=q(win["page"], lang)) + (f" ({win['host']})" if win.get("host") else "")
-    name = win.get("title")
-    return wn.format(w=q(name, lang)) if name else None
 
 
 def describe_guide(step, lang, tone):
@@ -2698,18 +2686,16 @@ def clean_steps(steps):
     return kept, trash
 
 
-def step_details(step, lang, place=True):
+def step_details(step, lang):
+    """Zeile unter dem Schritt. Zeit und Programm nur im Protokoll-Ton: in einer Anleitung stören sie,
+    und Seitentitel verraten, was gerade offen war."""
     T = DOC[lang]
-    parts = [dt.datetime.fromtimestamp(step["t"]).strftime("%H:%M:%S")]
-    if step["kind"] == "note":
-        parts.insert(0, T["note"])
-    elif place and current_tone() != "protocol":
-        pl = place_label(step.get("win"), lang)
-        if pl:
-            parts.append(pl)
-    proc = (step.get("win") or {}).get("proc")
-    if proc:
-        parts.append(f"{T['program']}: {proc}")
+    parts = [T["note"]] if step["kind"] == "note" else []
+    if current_tone() == "protocol":
+        parts.insert(len(parts), dt.datetime.fromtimestamp(step["t"]).strftime("%H:%M:%S"))
+        proc = (step.get("win") or {}).get("proc")
+        if proc:
+            parts.append(f"{T['program']}: {proc}")
     return "  ·  ".join(parts)
 
 
@@ -4487,7 +4473,8 @@ def export_md(path, steps, title, lang, style, brand=None, doc=None):
         elif step_keys(st, lang):
             caps = " + ".join(f"<kbd>{esc(k)}</kbd>" for k in step_keys(st, lang))
             out += [caps + (f" ({st['count']}×)" if st.get("count", 1) > 1 else ""), ""]
-        out += [f"<sub>{esc(step_details(st, lang))}</sub>", ""]
+        if step_details(st, lang):
+            out += [f"<sub>{esc(step_details(st, lang))}</sub>", ""]
     if doc.get("outro", "").strip():
         out += [f"## {esc(T['outro_hdr'])}", "", esc(doc["outro"].strip()).replace("\n", "  \n"), ""]
     out += ["---", f"<sub>{esc(T['created_with'])} {VERSION}</sub>", ""]

@@ -46,7 +46,7 @@ You tidy up the result right on the picture and export a clean, well-designed gu
 - **Auto zoom**: in large windows the image is cropped to the area around the click – one click on “Whole image” brings the full screenshot back.
 - **Title suggestion** from the program and page you worked in.
 - **Double-clicks** stay separate steps, and the program or window they open is named (“– opens ‘Report.xlsx – Excel’”).
-- **Browsers**: the page name and host are used instead of the window title.
+- **Clean documents**: no timestamps, window titles or program names under the steps (only in the plain log style: time and program).
 - **Privacy built in**:
   - Password fields are never stored and are **blacked out automatically** in the screenshot.
   - **Email addresses, phone numbers, IBANs and card numbers** are found with the built-in Windows text recognition and pixelated automatically.
