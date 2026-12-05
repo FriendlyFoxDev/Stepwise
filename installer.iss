@@ -64,7 +64,7 @@ Name: "{autoprograms}\Stepwise"; Filename: "{app}\Stepwise.exe"
 Name: "{autodesktop}\Stepwise"; Filename: "{app}\Stepwise.exe"; Tasks: desktopicon
 
 [Registry]
-Root: HKA; Subkey: "Software\Classes\.stepwise"; ValueType: string; ValueName: ""; ValueData: "Stepwise.Project"; Flags: uninsdeletevalue; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\.stepwise"; ValueType: string; ValueName: ""; ValueData: "Stepwise.Project"; Flags: uninsdeletevalue uninsdeletekeyifempty; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Stepwise.Project"; ValueType: string; ValueName: ""; ValueData: "{cm:ProjectFile}"; Flags: uninsdeletekey; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Stepwise.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Stepwise.exe,0"; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Stepwise.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Stepwise.exe"" ""%1"""; Tasks: assoc

@@ -44,16 +44,15 @@ echo  Building EXE (takes a minute or two) ...
 "%VPY%" -m PyInstaller --noconfirm --clean --onefile --windowed ^
     --name Stepwise ^
     --icon icon.ico ^
-    --collect-data customtkinter ^
+    --add-data "web;web" ^
     --collect-data docx ^
     --collect-data pptx ^
-    --hidden-import PIL._tkinter_finder ^
     --collect-all uiautomation ^
     --hidden-import pynput.keyboard._win32 ^
     --hidden-import pynput.mouse._win32 ^
     --hidden-import comtypes.stream ^
     %OCRFLAGS% ^
-    stepwise.py || goto :error
+    stepwise_web.py || goto :error
 
 echo.
 echo  ============================================
@@ -110,27 +109,6 @@ echo   Installer:  dist\Stepwise-Setup-%SVER%.exe
 :noinst
 echo.
 
-rem --- Linux version via WSL (Windows Subsystem for Linux), if available ---
-wsl -e true >nul 2>nul
-if errorlevel 1 goto :nowsl
-echo  Also building the Linux version via WSL ...
-wsl --cd "%CD%" bash ./build.sh
-if errorlevel 1 goto :wslfail
-echo   Linux version:  dist\linux\Stepwise
-goto :done
-
-:wslfail
-echo  [Note] Linux build via WSL failed - see messages above.
-echo         The Windows version is finished anyway.
-goto :done
-
-:nowsl
-echo  [Note] No Linux environment (WSL) found, so only the Windows version was built.
-echo         For the Linux version run "wsl --install" in PowerShell and start build.bat again,
-echo         or run build.sh directly on a Linux machine.
-
-:done
-echo.
 explorer dist
 pause
 exit /b 0

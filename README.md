@@ -99,9 +99,8 @@ Pre-built files are attached to each [release](../../releases):
 
 - `Stepwise-Setup-x.y.z.exe`: Windows installer. Needs no admin rights, adds a Start menu entry and opens `.stepwise` files on double-click.
 - `Stepwise.exe`: portable single file, no installation needed.
-- `Stepwise-linux-x64.tar.gz`: Linux build (glibc 2.38+, e.g. Ubuntu 24.04).
 
-> **Recording works on Windows 10/11 only.** On Linux you can open, edit, preview and export projects.
+> **Windows 10/11 only.** The window uses the Microsoft Edge WebView2 runtime, which Windows 11 already includes.
 
 ## Shortcuts
 
@@ -117,28 +116,20 @@ The recording shortcuts can be changed under **Settings → General**. They are 
 
 ## Build it yourself
 
-**Windows**
 1. Install [Python](https://www.python.org) 3.10–3.13 and tick *“Add python.exe to PATH”*.
 2. Double-click **`build.bat`**. After a minute or two you get **`dist\Stepwise.exe`**, a single file with icon.
 3. Optional extras:
    - With [Inno Setup 6](https://jrsoftware.org/isdl.php) installed, the script also builds **`dist\Stepwise-Setup-<version>.exe`**.
-   - With [WSL](https://learn.microsoft.com/windows/wsl/install), it also builds the Linux version.
    - **Code signing:** set `STEPWISE_SIGN_THUMB=<certificate thumbprint>` or `STEPWISE_SIGN_PFX=<file.pfx>` (plus `STEPWISE_SIGN_PASS`) before running `build.bat`. The EXE and the installer are then signed with `signtool`.
-
-**Linux**
-```bash
-sudo apt install python3 python3-venv python3-tk   # Debian/Ubuntu
-bash build.sh                                       # → dist/linux/Stepwise
-```
 
 **Run from source**
 ```bash
 pip install -r requirements.txt
-pip install -r requirements-ocr.txt   # optional, Windows: text recognition for "Pixelate sensitive data"
-python stepwise.py
+pip install -r requirements-ocr.txt   # optional: text recognition for "Pixelate sensitive data"
+python stepwise_web.py
 ```
 
-**GitHub Actions:** the included workflow builds the Windows EXE, the installer and the Linux binary.
+**GitHub Actions:** the included workflow builds the EXE and the installer.
 - Run it manually under *Actions → Build*.
 - Or push a tag like `v1.0.0`, and the files are attached to a release automatically.
 
@@ -182,11 +173,11 @@ Remove any entry you don't want to enforce.
 - **Sensitive data detection** uses the Windows text recognition (Windows 10/11, the OCR language pack of your Windows language). If it is not available, the option simply does nothing.
 - **Elevated windows** (e.g. UAC prompts or programs run as administrator) can only be recorded if Stepwise itself runs as administrator.
 - **Recording indicator:** hiding a window from screenshots needs Windows 10 version 2004 or later. On older systems the indicator is left out automatically.
-- **Settings, recovery data and a log file** are stored in `%APPDATA%\Stepwise` (Linux: `~/.config/Stepwise`).
+- **Settings, recovery data and a log file** are stored in `%APPDATA%\Stepwise`.
 
 ## Contributing
 
-Issues and pull requests are welcome. Everything lives in a single file, `stepwise.py`, and the code comments are in German.
+Issues and pull requests are welcome. The core lives in `stepwise.py`, the interface in `stepwise_web.py` and `web/`. The code comments are in German.
 
 ## License
 

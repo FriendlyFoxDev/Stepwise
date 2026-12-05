@@ -1,4 +1,4 @@
-# Builds Stepwise for Windows (EXE + installer) and Linux.
+# Builds Stepwise for Windows (EXE + installer).
 # - Run manually:  Actions → Build → "Run workflow"  (results under "Artifacts")
 # - Push a tag like v1.0.0 → the files are attached to a GitHub release automatically
 name: Build
@@ -27,10 +27,9 @@ jobs:
         run: |
           python stepwise.py --make-icon icon.ico
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name Stepwise --icon icon.ico `
-            --collect-data customtkinter --collect-data docx --collect-data pptx `
-            --hidden-import PIL._tkinter_finder --collect-all uiautomation `
+            --add-data "web;web" --collect-data docx --collect-data pptx --collect-all uiautomation `
             --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 `
-            --hidden-import comtypes.stream --collect-all winrt stepwise.py
+            --hidden-import comtypes.stream --collect-all winrt stepwise_web.py
       - name: Build installer
         run: |
           $ver = python stepwise.py --version
@@ -50,23 +49,3 @@ jobs:
           files: |
             dist/Stepwise.exe
             dist/Stepwise-Setup-*.exe
-
-  linux:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: System packages
-        run: sudo apt-get update && sudo apt-get install -y python3-tk python3-venv
-      - name: Build
-        run: bash build.sh
-      - name: Package
-        run: tar -C dist/linux -czf Stepwise-linux-x64.tar.gz Stepwise
-      - uses: actions/upload-artifact@v4
-        with:
-          name: stepwise-linux
-          path: Stepwise-linux-x64.tar.gz
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: Stepwise-linux-x64.tar.gz

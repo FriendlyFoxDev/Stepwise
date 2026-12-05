@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] .exe startet auf einem Windows-11-Rechner ohne Python
-- [ ] Setup installiert ohne Adminrechte und verknüpft .stepwise
-- [ ] Linux-Build ist aus Skripten, GitHub Actions und README entfernt
+- [x] .exe startet auf einem Windows-11-Rechner ohne Python
+- [x] Setup installiert ohne Adminrechte und verknüpft .stepwise
+- [x] Linux-Build ist aus Skripten, GitHub Actions und README entfernt
+
+2026-12-05: Vom Nutzer getestet und bestätigt.
