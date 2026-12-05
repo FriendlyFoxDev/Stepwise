@@ -1501,49 +1501,59 @@ def encode_jpeg(img, quality=JPEG_QUALITY):
 
 
 def make_icon_image(size=256):
-    """App-Icon: Mauszeiger steigt eine Treppe hinauf – Klicks werden Schritt für Schritt zur Anleitung."""
-    S, S2 = 512, 1024
-    k = S / 1024
-    top, bot = (255, 140, 120), (214, 60, 90)                  # Koralle
+    """App-Icon im Verlauf der Oberfläche: drei Stufen und darüber der Klick – Schritt für Schritt zur Anleitung."""
+    S = 1024
+    # Verlauf von oben links nach unten rechts wie in der Oberfläche: Koralle → Pink → Violett
+    stops = [(0.0, (255, 122, 89)), (0.55, (255, 61, 119)), (1.0, (177, 76, 255))]
+    ramp = []
+    for i in range(256):
+        t = i / 255
+        (a, ca), (b, cb) = stops[:2] if t <= 0.55 else stops[1:]
+        ramp.append(tuple(round(x + (y - x) * (t - a) / (b - a)) for x, y in zip(ca, cb)))
     v = Image.linear_gradient("L").resize((S, S))
-    grad = Image.blend(v, v.rotate(90), 0.5).transpose(Image.FLIP_LEFT_RIGHT)
-    bg = Image.merge("RGB", [grad.point(lambda x, a=a, b=b: round(a + (b - a) * x / 255))
-                             for a, b in zip(top, bot)]).convert("RGBA")
-    mask = Image.new("L", (S2, S2), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([20, 20, S2 - 20, S2 - 20], radius=230, fill=255)
-    mask = mask.resize((S, S), Image.LANCZOS)
+    diagonal = Image.blend(v, v.rotate(90), 0.5)          # 0 oben links, 255 unten rechts
+    bg = Image.merge("RGB", [diagonal.point([c[n] for c in ramp]) for n in range(3)]).convert("RGBA")
+    # Glanz oben links
+    gloss = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(gloss).ellipse([-360, -520, 900, 430], fill=60)
+    bg.paste((255, 255, 255, 255), (0, 0), gloss.filter(ImageFilter.GaussianBlur(90)))
+
+    def layer(draw):
+        m = Image.new("L", (S, S), 0)
+        draw(ImageDraw.Draw(m))
+        return m
+
+    def paint(m, alpha=255, color=(255, 255, 255)):
+        bg.paste(color + (255,), (0, 0), m.point(lambda q: q * alpha // 255))
+
+    def rounded(points, radius):
+        """Vieleck mit runden Ecken: weichzeichnen und wieder hart schneiden."""
+        m = layer(lambda d: d.polygon(points, fill=255)).filter(ImageFilter.GaussianBlur(radius))
+        return m.point(lambda q: max(0, min(255, (q - 128) * radius // 3 + 128)))
+
+    def shadow(m):
+        paint(ImageChops.offset(m, 0, 28).filter(ImageFilter.GaussianBlur(32)), 100, (90, 10, 90))
+
+    stairs = rounded([(168, 856), (168, 676), (392, 676), (392, 536), (616, 536), (616, 396),
+                      (856, 396), (856, 856)], 17)
+    shadow(stairs)
+    paint(stairs)
+    # Klickwellen um die Spitze des Mauszeigers
+    tip = (318, 236)
+    ring = lambda r, **kw: lambda d: d.ellipse([tip[0] - r, tip[1] - r, tip[0] + r, tip[1] + r], **kw)
+    paint(layer(ring(120, fill=255)).filter(ImageFilter.GaussianBlur(50)), 130)
+    paint(layer(ring(88, outline=255, width=28)), 235)
+    paint(layer(ring(150, outline=255, width=18)), 105)
+    cursor = [(tip[0] + x, tip[1] + y) for x, y in
+              ((0, 0), (0, 300), (74, 232), (126, 346), (194, 316), (142, 206), (240, 200))]
+    pointer = rounded(cursor, 8)
+    shadow(pointer)
+    paint(pointer.filter(ImageFilter.MaxFilter(35)), 255)
+    paint(rounded(cursor, 8), 255, (45, 24, 74))
+
+    mask = layer(lambda d: d.rounded_rectangle([16, 16, S - 16, S - 16], radius=250, fill=255))
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     img.paste(bg, (0, 0), mask)
-
-    def shape(fn, color, shadow=False):
-        hi = Image.new("L", (S2, S2), 0)
-        fn(ImageDraw.Draw(hi), 2)
-        lo = hi.resize((S, S), Image.LANCZOS)
-        if shadow:
-            sh = ImageChops.offset(lo, int(10 * k), int(18 * k)).filter(ImageFilter.GaussianBlur(18 * k))
-            sh = ImageChops.multiply(sh.point(lambda q: q * 0.45), mask)
-            img.paste(Image.new("RGBA", (S, S), (70, 15, 30, 255)), (0, 0), sh)
-        img.paste(Image.new("RGBA", (S, S), color + (255,)), (0, 0), lo)
-        return hi
-
-    # Treppe
-    x0, y0, sw, sh_ = 170 * k, 820 * k, 205 * k, 150 * k
-    pts, x, y = [(x0, y0)], x0, y0
-    for _ in range(3):
-        y -= sh_
-        pts += [(x, y), (x + sw, y)]
-        x += sw
-    pts.append((x, y0))
-    shape(lambda d, z: d.polygon([(a * z, b * z) for a, b in pts], fill=255), (255, 255, 255), shadow=True)
-    # Mauszeiger mit weißem Rand
-    cx, cy, sc = 625 * k, 150 * k, 1.15 * k
-    cur = [(0, 0), (0, 230), (58, 178), (98, 268), (138, 250), (98, 162), (170, 162)]
-    P = [(cx + a * sc, cy + b * sc) for a, b in cur]
-    hi = Image.new("L", (S2, S2), 0)
-    ImageDraw.Draw(hi).polygon([(a * 2, b * 2) for a, b in P], fill=255)
-    big = hi.filter(ImageFilter.MaxFilter(int(26 * k * 2) | 1)).resize((S, S), Image.LANCZOS)
-    img.paste(Image.new("RGBA", (S, S), (255, 255, 255, 255)), (0, 0), big)
-    shape(lambda d, z: d.polygon([(a * z, b * z) for a, b in P], fill=255), (60, 40, 90))
     return img.resize((size, size), Image.LANCZOS)
 
 
