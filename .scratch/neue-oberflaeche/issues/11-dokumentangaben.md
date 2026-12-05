@@ -6,5 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Alle Angaben erscheinen im Export wie bisher
-- [ ] Seltene Angaben liegen hinter klar beschriftetem „Mehr“
+- [x] Alle Angaben erscheinen im Export wie bisher
+- [x] Seltene Angaben liegen hinter klar beschriftetem „Mehr“
+
+2026-12-05: Vom Nutzer getestet und bestätigt.

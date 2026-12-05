@@ -44,6 +44,12 @@ fieldset{border:0;padding:0;margin:0 0 20px}legend,.label{font-size:11px;font-we
 .chip{display:inline-block;margin:0 6px 6px 0;cursor:pointer;position:relative}.chip input{position:absolute;opacity:0}
 .chip span{display:block;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--solid);font-weight:600;transition:.15s}
 .chip input:checked+span{background:var(--grad);border-color:transparent;color:#fff}.chip input:focus-visible+span{outline:2px solid var(--a);outline-offset:2px}
+textarea{width:100%;min-height:110px;resize:vertical;font:inherit;color:inherit;background:var(--solid);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+textarea:focus{outline:2px solid var(--a);border-color:transparent}
+.fields{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.fields label{display:grid;gap:5px;font-size:12px;font-weight:600}
+header input.title[type=text]{width:auto;min-width:0;flex:1;font-size:18px;font-weight:700;background:transparent;border-color:transparent;padding:6px 10px}
+header input.title[type=text]:hover{border-color:var(--line)}header input.title[type=text]:focus{background:var(--solid)}
+header .title+button#suggest{max-width:34ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 input[type=text]{width:100%;font:inherit;color:inherit;background:var(--solid);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
 input[type=text]:focus{outline:2px solid var(--a);border-color:transparent}
 .primary{background:var(--grad);border:0;color:#fff;padding:11px 22px}.primary:disabled{opacity:.6;cursor:wait}
@@ -126,8 +132,8 @@ function send(call){
 function flush(){
   clearTimeout(typeTimer);
   if(!typed)return chain;
-  const {i,text,point}=typed; typed=null;
-  return send(()=>pywebview.api.set_text(i,text,point)).then(patch);
+  const {call}=typed; typed=null;
+  return send(call).then(patch);
 }
 // Liste und Knöpfe nachziehen, ohne das Textfeld neu aufzubauen (sonst springt der Cursor)
 function patch(){
@@ -138,6 +144,7 @@ function patch(){
   });
   const u=document.getElementById('undo'); if(u)u.disabled=!data.canUndo;
   document.getElementById('saved')?.replaceWith(savedNote());
+  if(data.title)document.getElementById('suggest')?.remove();
 }
 async function act(call){await flush();await send(call);render()}
 const hideToast=()=>{document.getElementById('toast').hidden=true};
@@ -237,6 +244,44 @@ function librarySection(){
 function savedNote(){
   return el('span',{id:'saved',className:'saved'+(data.saveError?' bad':''),role:'status',title:data.saveError||'Sie müssen nichts selbst speichern.'},
     data.saveError?'Nicht gespeichert!':data.id?'✓ Automatisch gespeichert':'');
+}
+// Feld, das sich beim Tippen selbst speichert (Titel und Dokumentangaben)
+function live(tag,props,save){
+  return el(tag,{...props,oninput:e=>{
+    const value=e.target.value;
+    typed={call:()=>save(value)};
+    clearTimeout(typeTimer);typeTimer=setTimeout(flush,300);
+  },onblur:()=>flush(),onkeydown:e=>{if(e.key=='Enter'&&tag=='input')e.target.blur()}});
+}
+const titleField=()=>live('input',{type:'text',className:'title',value:data.title,placeholder:'Neue Anleitung',
+  ariaLabel:'Titel der Anleitung',title:'Titel der Anleitung. Klicken und tippen.'},v=>pywebview.api.set_title(v));
+const suggestion=()=>data.title||!data.suggestion?null:el('button',{id:'suggest',title:'Diesen Titel übernehmen: '+data.suggestion,
+  onclick:()=>act(()=>pywebview.api.set_title(data.suggestion))},'Vorschlag: '+data.suggestion);
+const docCount=()=>[data.doc?.intro,data.doc?.outro,...Object.values(data.doc?.qm||{})].filter(v=>v&&v.trim()).length;
+function docView(){
+  const area=(key,label,hint)=>el('fieldset',{},el('label',{className:'label',htmlFor:key},label),
+    live('textarea',{id:key,value:data.doc[key],placeholder:hint},v=>pywebview.api.set_doc(key,v)));
+  return el('div',{className:'export'},el('div',{className:'card pane'},
+    area('intro','Einleitung','Steht vor dem ersten Schritt, z. B. wofür die Anleitung gut ist.'),
+    area('outro','Abschluss','Steht nach dem letzten Schritt, z. B. wen man bei Fragen erreicht.'),
+    el('fieldset',{},el('legend',{},'Dokumentkopf (z. B. für die Qualitätssicherung)'),
+      el('div',{className:'fields'},...data.qmFields.map(([key,name])=>el('label',{},name,
+        live('input',{type:'text',value:data.doc.qm[key]||''},v=>pywebview.api.set_doc(key,v)))))),
+    el('div',{className:'muted'},'Leere Felder erscheinen nicht. Alles wird automatisch gespeichert.'),
+    el('div',{className:'row'},el('button',{className:'primary',onclick:()=>go('edit')},'Fertig'))));
+}
+async function addSection(pos){
+  await act(()=>pywebview.api.add_section(pos));
+  sel=pos;armed=null;selShape=null;render();
+  const text=document.querySelector('div.text');          // gleich überschreibbar
+  if(text){text.focus();getSelection().selectAllChildren(text)}
+}
+function stepMenu(i){
+  const item=(label,tip,pos)=>el('button',{title:tip,onclick:()=>addSection(pos)},label);
+  return el('details',{className:'marks more'},
+    el('summary',{title:'Abschnittsüberschriften einfügen.'},'Mehr ▾'),
+    el('div',{},item('Abschnitt davor','Überschrift vor diesem Schritt einfügen.',i),
+      item('Abschnitt danach','Überschrift nach diesem Schritt einfügen.',i+1)));
 }
 function startView(){
   return el('div',{className:'start'},
@@ -630,7 +675,7 @@ function item(s,i,number){
       ondragend:()=>{dragged=null}},
     el('span',{className:'n'},s.section?'§':number),
     s.thumb?el('img',{className:'thumb',src:s.thumb,alt:'',draggable:false}):el('span',{className:'thumb'}),
-    el('p',{},s.text));
+    el('p',{},s.text||'(ohne Überschrift)'));
 }
 function tool(label,tip,onclick,props={}){return el('button',{onclick,title:tip,...props},label)}
 function editView(){
@@ -644,7 +689,8 @@ function editView(){
     onfocus:()=>{undoPointSet=false},
     oninput:()=>{
       // der Rückgängig-Punkt gehört zur ersten Übertragung dieser Bearbeitung
-      typed={i,text:text.innerText,point:typed?typed.point:!undoPointSet};undoPointSet=true;
+      const value=text.innerText, point=typed?typed.point:!undoPointSet;
+      typed={point,call:()=>pywebview.api.set_text(i,value,point)};undoPointSet=true;
       clearTimeout(typeTimer);typeTimer=setTimeout(flush,300);
       document.getElementById('undo').disabled=false;
     },
@@ -667,7 +713,8 @@ function editView(){
         ()=>merge(i,i-1),{disabled:!canMerge(i,i-1)}),
       s.section?null:tool('Neu aufnehmen','Diesen Schritt noch einmal vormachen. Die neue Aufnahme ersetzt ihn.',()=>recordInto(i,true)),
       tool('Ab hier weiter aufnehmen','Weitere Schritte vormachen. Sie werden nach diesem Schritt eingefügt.',()=>recordInto(i,false)),
-      tool('Löschen','Entfernt Text und Bild. Rückgängig ist möglich.',remove,{className:'danger'})));
+      tool('Löschen','Entfernt Text und Bild. Rückgängig ist möglich.',remove,{className:'danger'}),
+      stepMenu(i)));
   const canvas=el('div',{className:'canvas'});
   showPicture(canvas);
   const hint=armed?el('div',{className:'tip',role:'status'},HINTS[armed]+' Abbrechen mit Esc.'):null;
@@ -721,12 +768,14 @@ function render(){
   sel=Math.min(sel,Math.max(0,data.steps.length-1));
   const head=view=='start'?[el('div',{className:'logo'}),el('div',{className:'title'},'Stepwise')]
     :view=='export'?[el('button',{onclick:()=>go('edit')},'‹ Zurück zum Bearbeiten'),el('div',{className:'title'},'Exportieren')]
-    :[el('button',{onclick:()=>go('start')},'‹ Startseite'),el('div',{className:'title'},data.title||'Neue Anleitung'),savedNote(),
+    :view=='doc'?[el('button',{onclick:()=>go('edit')},'‹ Zurück zum Bearbeiten'),el('div',{className:'title'},'Mehr zum Dokument'),savedNote()]
+    :[el('button',{onclick:()=>go('start')},'‹ Startseite'),titleField(),suggestion(),savedNote(),
+      el('button',{onclick:()=>go('doc'),title:'Einleitung, Abschluss und Dokumentkopf.'},'Mehr zum Dokument'+(docCount()?' ('+docCount()+')':'')),
       el('button',{id:'undo',disabled:!data.canUndo,onclick:undo,title:'Letzte Änderung zurücknehmen (Strg + Z)'},'Rückgängig'),
       el('button',{className:'primary',disabled:!data.steps.length,onclick:toExport},'Exportieren')];
   const top=document.querySelector('.list')?.scrollTop||0;
-  document.getElementById('app').replaceChildren(el('header',{},...head),
-    el('main',{className:shown==view?'':'enter'},view=='start'?startView():view=='export'?exportView():editView()));
+  document.getElementById('app').replaceChildren(el('header',{},...head.filter(Boolean)),
+    el('main',{className:shown==view?'':'enter'},view=='start'?startView():view=='export'?exportView():view=='doc'?docView():editView()));
   const arrived=view=='start'&&shown!='start';
   shown=view;
   if(arrived)loadLibrary();

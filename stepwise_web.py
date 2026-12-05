@@ -388,6 +388,35 @@ class Controller:
                 self.save()
             return self.view()
 
+    # ── Dokumentangaben ──
+    def _change(self, change):
+        with self._lock:
+            if not self.recording:
+                change()
+                self.save()
+            return self.view()
+
+    def set_title(self, title):
+        return self._change(lambda: setattr(self, "title", title.strip()[:200]))
+
+    def set_doc(self, key, value):
+        """Einleitung ("intro"), Abschluss ("outro") oder ein Feld des Dokumentkopfs (sw.QM_FIELDS)."""
+        def change():
+            if key in ("intro", "outro"):
+                self.guide.doc[key] = value.rstrip()
+            elif key in sw.QM_FIELDS:
+                qm = {k: v for k, v in (self.guide.doc.get("qm") or {}).items() if k != key}
+                if value.strip():
+                    qm[key] = value.strip()
+                self.guide.doc["qm"] = qm
+        return self._change(change)
+
+    def add_section(self, pos):
+        def change():
+            if 0 <= pos <= len(self.guide.steps):
+                self.guide.add_section(pos, "Neuer Abschnitt")
+        return self._change(change)
+
     # ── Export ──
     def export_options(self):
         """Auswahlmöglichkeiten, vorausgewählt wie beim letzten Mal."""
@@ -709,7 +738,11 @@ class Controller:
             for s in steps:
                 n += s["kind"] != "section"
                 views.append(self._step_view(s, n))
+            lang, doc = self.s["ui_lang"], self.guide.doc
             return {"recording": self.recording, "title": self.title, "error": self.error,
+                    "suggestion": "" if self.title or not steps else sw.suggest_title(steps, lang) or "",
+                    "doc": {"intro": doc.get("intro", ""), "outro": doc.get("outro", ""), "qm": dict(doc.get("qm") or {})},
+                    "qmFields": [[k, sw.DOC[lang]["qm_" + k]] for k in sw.QM_FIELDS],
                     "id": self.gid, "saveError": self.save_error,
                     "focus": self.focus,
                     "trash": [] if self.recorder else [self._trash_view(t) for t in self.guide.trash],
@@ -786,6 +819,15 @@ class Api:
         picked = self._main.create_file_dialog(webview.FileDialog.OPEN, directory=sw.documents_dir(),
                                                file_types=("Stepwise Anleitung (*.stepwise)",))
         return self._c.import_file(picked[0]) if picked else None
+
+    def set_title(self, title):
+        return self._c.set_title(str(title))
+
+    def set_doc(self, key, value):
+        return self._c.set_doc(str(key), str(value))
+
+    def add_section(self, pos):
+        return self._c.add_section(int(pos))
 
     def export_options(self):
         return self._c.export_options()

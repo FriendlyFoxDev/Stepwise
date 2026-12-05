@@ -210,6 +210,50 @@ def secret_image():
     return img
 
 
+@mock.patch.object(sw, "save_settings", lambda s: None)
+class DocumentDetails(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.c = web.Controller(dict(SETTINGS), FakeRecorder, library=os.path.join(tmp.name, "guides"))
+        self.c.folder = tmp.name
+        self.c.start()
+        self.c.listen()
+        self.c.stop()
+
+    def test_everything_is_saved_and_exported(self):
+        self.c.set_title("  Mein Titel  ")
+        self.c.set_doc("intro", "Vorweg gesagt")
+        self.c.set_doc("outro", "Zum Schluss")
+        self.c.set_doc("author", " Erika ")
+        self.c.set_doc("rev", "7")
+        self.c.set_doc("rev", "  ")                            # geleert = weg
+        self.c.set_doc("unsinn", "x")
+        v = self.c.add_section(0)
+        self.assertTrue(v["steps"][0]["section"])
+        self.c.set_text(0, "Erster Teil", True)
+        again = web.Controller(dict(SETTINGS), library=self.c.library_dir).open_guide(self.c.gid)
+        self.assertEqual((again["title"], again["doc"]),
+                         ("Mein Titel", {"intro": "Vorweg gesagt", "outro": "Zum Schluss", "qm": {"author": "Erika"}}))
+        for style in ("simple", "modern", "premium"):
+            self.assertEqual(self.c.export(["md", "html"], ["de"], style, self.c.title)["failed"], [])
+            for path in self.c.exported:
+                with open(path, encoding="utf-8") as f:
+                    data = f.read()
+                for word in ("Mein Titel", "Vorweg gesagt", "Zum Schluss", "Erika", "Erster Teil"):
+                    self.assertIn(word, data, (style, path))
+
+    def test_section_can_be_undone_and_title_is_suggested(self):
+        self.c.set_title("")
+        self.c.add_section(1)
+        self.assertEqual(len(self.c.undo()["steps"]), 1)
+        self.assertEqual(len(self.c.add_section(9)["steps"]), 1)
+        self.c.guide.steps[0]["win"] = {"kind": "window", "title": "Helpdesk"}
+        self.assertIn("Helpdesk", self.c.view()["suggestion"])
+        self.assertEqual(self.c.set_title("Eigener")["suggestion"], "")
+
+
 class ScriptRecorder(FakeRecorder):
     """Merkt sich die Befehle; die Schritte legt der Test selbst an."""
     def __init__(self, settings, ui_queue, steps):
