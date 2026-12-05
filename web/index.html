@@ -48,6 +48,13 @@ kbd{font-family:inherit;font-size:12px;font-weight:600;border:1px solid var(--li
 .canvas{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
 .export{max-width:620px;margin:0 auto;padding:8px 20px 30px}
 .pane{padding:24px}
+.export.wide{max-width:1500px;width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);gap:16px;align-items:start}.export.wide>.error{grid-column:1/-1}
+.preview{position:sticky;top:12px;height:calc(100vh - 110px);display:flex;flex-direction:column;overflow:hidden}
+.preview .bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px 14px}.preview .bar b{margin-right:8px}.preview .gap{flex:1}
+.preview .tab{padding:5px 13px;border-radius:99px;font-size:12px}.preview .tab.on{background:var(--grad);color:#fff;border-color:transparent}
+.preview .note{padding:0 14px 8px;font-size:12px;color:var(--muted)}
+.preview iframe{flex:1;width:100%;border:0;background:#fff}.preview .wait{flex:1;display:grid;place-items:center;padding:20px;text-align:center;color:var(--muted);white-space:pre-line;min-height:0}.preview .wait img{max-width:100%;max-height:100%;object-fit:contain}
+@media (max-width:900px){.export.wide{grid-template-columns:minmax(0,1fr)}.preview{position:static;height:70vh}}
 fieldset{border:0;padding:0;margin:0 0 20px}legend,.label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:9px;display:block}
 .chip{display:inline-block;margin:0 6px 6px 0;cursor:pointer;position:relative}.chip input{position:absolute;opacity:0}
 .chip span{display:block;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--solid);font-weight:600;transition:.15s}
@@ -819,12 +826,54 @@ function editView(){
 }
 async function toExport(){
   await flush();hideToast();
-  opts=await pywebview.api.export_options();result=null;problem='';go('export');
+  opts=await pywebview.api.export_options();result=null;problem='';
+  prev.fmt=null;prev.key='';                      // Schritte können sich geändert haben
+  go('export');
 }
 const chosen=list=>list.filter(o=>o[2]).map(o=>o[0]);
-function chips(legend,list,type){
+// Vorschau: Python schreibt die Datei wie beim Export, die Seite zeigt sie an
+const PREVIEWS={pdf:'PDF',html:'HTML',gif:'GIF'}, previewBox=el('div',{className:'card preview'});
+let prev={fmt:null,lang:null,key:'',url:'',error:'',seq:0};
+const prevFmt=()=>prev.fmt||Object.keys(PREVIEWS).find(f=>chosen(opts.formats).includes(f))||'pdf';
+const prevLang=()=>{const l=chosen(opts.langs);return l.includes(prev.lang)?prev.lang:l[0]||LANG};
+async function updatePreview(){
+  const args=[prevFmt(),prevLang(),chosen(opts.styles)[0],opts.title], key=JSON.stringify(args);
+  if(key==prev.key)return paintPreview();
+  const seq=++prev.seq;
+  URL.revokeObjectURL(prev.url);Object.assign(prev,{key,url:'',error:''});paintPreview();
+  let r;
+  try{r=await pywebview.api.preview(...args)}catch(e){r={error:tr('Die Vorschau konnte nicht erstellt werden.')+'\n'+e}}
+  if(seq!=prev.seq)return;                       // inzwischen wurde etwas anderes gewählt
+  if(r.error)prev.error=r.error;
+  else{
+    const type={pdf:'application/pdf',html:'text/html;charset=utf-8',gif:'image/gif'}[args[0]];
+    prev.url=URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data),c=>c.charCodeAt(0))],{type}));
+  }
+  paintPreview();
+}
+function paintPreview(){
+  const fmt=prevFmt(), langs=opts.langs.filter(o=>o[2]);
+  const tab=(label,on,pick)=>el('button',{className:'tab'+(on?' on':''),ariaPressed:String(on),onclick:()=>{pick();updatePreview()}},label);
+  let content;
+  if(prev.error)content=el('div',{className:'wait error',role:'alert'},prev.error);
+  else if(!prev.url)content=el('div',{className:'wait',role:'status'},tr('Vorschau wird erstellt …'));
+  else if(fmt=='gif')content=el('div',{className:'wait'},el('img',{src:prev.url,alt:tr('Vorschau')}));
+  else{
+    content=el('iframe',{title:tr('Vorschau'),src:prev.url+(fmt=='pdf'?'#toolbar=0&view=FitH':'')});
+    if(fmt=='html')content.setAttribute('sandbox','allow-scripts');
+  }
+  const other=opts.formats.some(o=>o[2]&&!PREVIEWS[o[0]]);
+  previewBox.replaceChildren(
+    el('div',{className:'bar'},el('b',{},tr('Vorschau')),
+      ...Object.entries(PREVIEWS).map(([k,name])=>tab(name,k==fmt,()=>prev.fmt=k)),
+      el('span',{className:'gap'}),
+      ...(langs.length>1?langs.map(o=>tab(o[1],o[0]==prevLang(),()=>prev.lang=o[0])):[])),
+    other?el('div',{className:'note'},tr('Word, PowerPoint und Markdown sehen etwas anders aus als diese Vorschau.')):'',
+    content);
+}
+function chips(legend,list,type,changed){
   return el('fieldset',{},el('legend',{},legend),...list.map(o=>el('label',{className:'chip'},
-    el('input',{type,name:legend,checked:o[2],onchange:e=>{if(type=='radio')list.forEach(x=>x[2]=false);o[2]=e.target.checked}}),
+    el('input',{type,name:legend,checked:o[2],onchange:e=>{if(type=='radio')list.forEach(x=>x[2]=false);o[2]=e.target.checked;changed(o)}}),
     el('span',{},o[1]))));
 }
 async function chooseFolder(){opts.folder=await pywebview.api.choose_folder();render()}
@@ -849,15 +898,19 @@ function exportView(){
     el('div',{className:'row'},
       result.files.length==1?el('button',{className:'primary',onclick:()=>pywebview.api.open_file(0)},tr('Datei öffnen')):null,
       el('button',{onclick:()=>pywebview.api.open_folder()},tr('Ordner öffnen')),back)));
-  return el('div',{className:'export'},
+  updatePreview();
+  return el('div',{className:'export wide'},
     problem?el('div',{className:'card error',role:'alert'},problem):null,
     el('div',{className:'card pane'},
       el('fieldset',{},el('label',{className:'label',htmlFor:'title'},tr('Titel')),
-        el('input',{type:'text',id:'title',value:opts.title,placeholder:tr('Titel der Anleitung'),oninput:e=>opts.title=e.target.value})),
-      chips(tr('Format'),opts.formats,'checkbox'),chips(tr('Sprache'),opts.langs,'checkbox'),chips(tr('Stil'),opts.styles,'radio'),
+        el('input',{type:'text',id:'title',value:opts.title,placeholder:tr('Titel der Anleitung'),oninput:e=>opts.title=e.target.value,onchange:updatePreview})),
+      chips(tr('Format'),opts.formats,'checkbox',()=>{prev.fmt=null;updatePreview()}),
+      chips(tr('Sprache'),opts.langs,'checkbox',o=>{if(o[2])prev.lang=o[0];updatePreview()}),
+      chips(tr('Stil'),opts.styles,'radio',updatePreview),
       el('span',{className:'label'},tr('Speicherort')),
       el('div',{className:'folder'},el('span',{},opts.folder),el('button',{onclick:chooseFolder},tr('Ändern'))),
-      el('button',{className:'primary',disabled:busy,onclick:runExport},busy?tr('Wird exportiert …'):tr('Jetzt exportieren'))));
+      el('button',{className:'primary',disabled:busy,onclick:runExport},busy?tr('Wird exportiert …'):tr('Jetzt exportieren'))),
+    previewBox);
 }
 function render(){
   if(view!='settings'&&!data.steps.length&&!data.trash?.length&&!(view=='edit'&&data.canUndo))view='start';

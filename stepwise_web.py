@@ -8,6 +8,7 @@ import json
 import os
 import queue
 import re
+import tempfile
 import shutil
 import sys
 import threading
@@ -593,6 +594,20 @@ class Controller:
         return {"files": [os.path.basename(p) for p in self.exported], "folder": self.folder,
                 "failed": [f"{sw.FORMAT_LABELS[f]}: {e}" for f, e in errors]}
 
+    def preview(self, fmt, lang, style, title):
+        """Dieselbe Datei wie beim Export, nur vorübergehend: so stimmt die Vorschau mit ihr überein."""
+        if (fmt not in ("pdf", "html", "gif") or lang not in sw.LANGS
+                or style not in ("simple", "modern", "premium") or self.recording or not self.guide.steps):
+            return {"error": self.t("Die Vorschau konnte nicht erstellt werden.")}
+        self._join_scan()
+        with self._lock, tempfile.TemporaryDirectory() as folder:
+            done, errors = sw.export_guide(os.path.join(folder, "vorschau"), [fmt], [lang], title.strip(),
+                                           self.guide.steps, style, self._brand(), self.guide.doc)
+            if errors:
+                return {"error": self.t("Die Vorschau konnte nicht erstellt werden.") + f"\n{errors[0][1]}"}
+            with open(done[0], "rb") as f:
+                return {"data": base64.b64encode(f.read()).decode("ascii")}
+
     def open_file(self, i):
         """Nur selbst geschriebene Dateien öffnen: die Seite nennt eine Nummer, keinen Pfad."""
         if 0 <= i < len(self.exported):
@@ -1002,6 +1017,9 @@ class Api:
 
     def export_options(self):
         return self._c.export_options()
+
+    def preview(self, fmt, lang, style, title):
+        return self._c.preview(str(fmt), str(lang), str(style), str(title))
 
     def export(self, formats, langs, style, title):
         return self._c.export(formats, langs, style, str(title))

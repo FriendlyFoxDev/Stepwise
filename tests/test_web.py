@@ -765,5 +765,35 @@ class Settings(unittest.TestCase):
         self.assertEqual(sorted(used - set(web.I18N)), [])
 
 
+class Preview(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.c = web.Controller(dict(SETTINGS), library=os.path.join(self.dir, "guides"))
+        self.c.folder = os.path.join(self.dir, "out")
+        self.c.guide.add_section(0, "Anfang")
+
+    def page(self, lang="de", style="modern"):
+        return base64.b64decode(self.c.preview("html", lang, style, "Titel")["data"])
+
+    def test_preview_is_the_exported_file(self):
+        for style in ("simple", "modern", "premium"):
+            shown = self.page(style=style)
+            self.c.export(["html"], ["de"], style, "Titel")
+            with open(self.c.exported[0], "rb") as f:
+                self.assertEqual(shown, f.read(), style)
+
+    def test_style_and_language_change_the_preview(self):
+        self.assertNotEqual(self.page(style="simple"), self.page(style="premium"))
+        self.assertNotEqual(self.page("de"), self.page("en"))
+        self.assertTrue(base64.b64decode(self.c.preview("pdf", "ro", "modern", "")["data"]).startswith(b"%PDF"))
+
+    def test_preview_changes_nothing(self):
+        before = (self.c.title, dict(self.c.s))
+        self.page()
+        self.assertEqual((self.c.title, self.c.s), before)
+        self.assertFalse(os.path.exists(self.c.folder))
+        self.assertTrue(self.c.preview("exe", "de", "modern", "")["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

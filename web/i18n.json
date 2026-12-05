@@ -810,5 +810,21 @@
  "Stepwise Anleitung": [
   "Stepwise guide",
   "Ghid Stepwise"
+ ],
+ "Vorschau": [
+  "Preview",
+  "Previzualizare"
+ ],
+ "Vorschau wird erstellt …": [
+  "Building preview …",
+  "Se creează previzualizarea …"
+ ],
+ "Die Vorschau konnte nicht erstellt werden.": [
+  "The preview could not be created.",
+  "Previzualizarea nu a putut fi creată."
+ ],
+ "Word, PowerPoint und Markdown sehen etwas anders aus als diese Vorschau.": [
+  "Word, PowerPoint and Markdown look somewhat different from this preview.",
+  "Word, PowerPoint și Markdown arată puțin diferit față de această previzualizare."
  ]
 }
