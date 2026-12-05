@@ -2,7 +2,7 @@
 <html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stepwise</title>
 <style>
-:root{--bg:#f6f5fb;--card:#ffffffd9;--solid:#fff;--text:#17162b;--muted:#716f8a;--line:#1716301a;--hover:#17163008;
+:root{color-scheme:light dark;--bg:#f6f5fb;--card:#ffffffd9;--solid:#fff;--text:#17162b;--muted:#716f8a;--line:#1716301a;--hover:#17163008;
   --a:#ff4d6d;--grad:linear-gradient(135deg,#ff7a59,#ff3d77 55%,#b14cff);--shadow:0 10px 30px -12px #2b206040}
 @media (prefers-color-scheme:dark){:root{--bg:#0e0d17;--card:#1b1a2ad9;--solid:#1f1e30;--text:#f1f0fa;--muted:#9c9ab8;--line:#ffffff17;--hover:#ffffff0d;--shadow:0 14px 40px -14px #000c}}
 *{box-sizing:border-box}
@@ -89,6 +89,8 @@ details.marks .line{display:flex;align-items:center;gap:6px;margin-top:10px}deta
 .guide button.open:focus-visible{outline-offset:-3px}.guide .cover{width:100%;aspect-ratio:16/9;object-fit:cover;object-position:top;background:var(--hover);border-bottom:1px solid var(--line);margin-bottom:6px}
 .guide b,.guide .meta{padding:0 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.guide .meta{font-weight:400;font-size:12px;color:var(--muted)}
 .guide button.del{position:absolute;top:8px;right:8px;padding:4px 10px;font-size:11px;opacity:.85}.guide button.del:hover,.guide button.del:focus-visible{opacity:1}.guide button.del:hover{color:#e11d48}
+details.trash{position:sticky;bottom:0;max-height:55vh;overflow:auto;margin-top:14px;border:1px solid var(--line);border-radius:16px;padding:4px 10px;background:var(--solid);box-shadow:var(--shadow)}details.trash summary{cursor:pointer;font-weight:600;padding:7px 2px}
+.trash .entry{display:grid;grid-template-columns:70px 1fr auto;gap:8px;align-items:center;margin:8px 0;font-size:12px}.trash .entry img{width:70px;height:40px;object-fit:contain;border-radius:6px;border:1px solid var(--line)}.trash .entry button{padding:6px 10px;font-size:12px}
 .saved{font-size:12px;color:var(--muted)}.saved.bad{color:#e11d48;font-weight:700}
 /* Pfeil: nur ein durchsichtiger Schein, ein gestrichelter 18er-Strich würde ihn verdecken */
 .canvas line.ring.on,.canvas [data-k]:hover line.ring,.canvas [data-k]:focus-visible line.ring{stroke-dasharray:none;stroke-opacity:.28}
@@ -101,6 +103,7 @@ details.marks input[type=color]{width:34px;height:28px;padding:0;border:0;backgr
 <script>
 let data={steps:[]}, view='start', shown='', sel=0, opts=null, result=null, problem='', busy=false;
 let samples={}, markScope='all', pickerOpen=false, drag=null, current=null, previewBusy=false, previewNext=null;
+let trashOpen=false;
 let library=null;               // gespeicherte Anleitungen für die Startseite (null = noch nicht geladen)
 let armed=null;                 // Werkzeug, das als Nächstes im Bild benutzt wird (siehe HINTS)
 let selShape=null;              // ausgewählte Markierung (Nummer in step.shapes)
@@ -168,13 +171,29 @@ async function refresh(){
   const editing=document.activeElement?.classList.contains('text');
   await flush();
   await send(()=>pywebview.api.view());
-  if(was && !data.recording){sel=0;view=data.steps.length?'edit':'start';shown='';pictures.clear();hideToast()}
+  if(was && !data.recording){sel=data.focus||0;view=data.steps.length||data.trash.length?'edit':'start';shown='';pictures.clear();hideToast()}
   if(editing && !was){patch();showPicture()} else render();
 }
 async function record(){
   await flush();
   data.recording=true;hideToast();
   await pywebview.api.start();
+}
+// in die geöffnete Anleitung aufnehmen: Schritt i neu (replace) oder ab ihm weiter
+async function recordInto(i,replace){
+  await flush();
+  data.recording=true;hideToast();armed=null;selShape=null;
+  await pywebview.api.start(replace?i:i+1,replace);
+}
+const restore=i=>act(()=>pywebview.api.restore(i));
+function trashBin(){
+  if(!data.trash.length)return null;
+  return el('details',{className:'trash',open:trashOpen,ontoggle:e=>{trashOpen=e.target.open}},
+    el('summary',{title:'Beim Aufnehmen aussortiert: Klicks ohne erkennbares Ziel und doppelte Klicks.'},'Papierkorb ('+data.trash.length+')'),
+    ...data.trash.map((t,i)=>el('div',{className:'entry'},
+      t.thumb?el('img',{src:t.thumb,alt:''}):el('span'),el('span',{},t.text),
+      el('button',{title:'Wieder als Schritt in die Anleitung nehmen.',onclick:()=>restore(i)},'Zurückholen'))),
+    data.trash.length>1?el('button',{onclick:()=>restore(null)},'Alle zurückholen'):null);
 }
 async function pick(i){await flush();sel=i;armed=null;selShape=null;render()}
 async function go(v){await flush();hideToast();armed=null;selShape=null;view=v;render()}
@@ -615,10 +634,10 @@ function item(s,i,number){
 }
 function tool(label,tip,onclick,props={}){return el('button',{onclick,title:tip,...props},label)}
 function editView(){
-  if(!data.steps.length)return el('div',{className:'start muted'},'Keine Schritte mehr. Mit „Rückgängig“ holen Sie sie zurück.');
+  if(!data.steps.length)return el('div',{className:'start muted'},'Keine Schritte. Mit „Rückgängig“ oder aus dem Papierkorb holen Sie sie zurück.',trashBin());
   let number=0;
   const list=el('div',{className:'list'},...data.steps.map((s,i)=>item(s,i,s.section?'':++number)),
-    el('div',{className:'tip'},'Tipp: Einen Schritt auf seinen Nachbarn ziehen führt beide zusammen. Dazwischen ablegen sortiert um.'));
+    el('div',{className:'tip'},'Tipp: Einen Schritt auf seinen Nachbarn ziehen führt beide zusammen. Dazwischen ablegen sortiert um.'),trashBin());
   const s=data.steps[sel], i=sel;
   const text=el('div',{className:'text',contentEditable:'plaintext-only',role:'textbox',ariaLabel:'Text des Schritts',
     title:'Klicken und tippen. Leer lassen stellt den automatischen Text wieder her.',textContent:s.text,
@@ -646,11 +665,14 @@ function editView(){
     el('div',{className:'group'},el('em',{},'Schritt'),
       s.section?null:tool('Mit vorherigem zusammenführen','Beide Texte werden verbunden, dieses Bild bleibt.',
         ()=>merge(i,i-1),{disabled:!canMerge(i,i-1)}),
+      s.section?null:tool('Neu aufnehmen','Diesen Schritt noch einmal vormachen. Die neue Aufnahme ersetzt ihn.',()=>recordInto(i,true)),
+      tool('Ab hier weiter aufnehmen','Weitere Schritte vormachen. Sie werden nach diesem Schritt eingefügt.',()=>recordInto(i,false)),
       tool('Löschen','Entfernt Text und Bild. Rückgängig ist möglich.',remove,{className:'danger'})));
   const canvas=el('div',{className:'canvas'});
   showPicture(canvas);
   const hint=armed?el('div',{className:'tip',role:'status'},HINTS[armed]+' Abbrechen mit Esc.'):null;
-  return el('div',{className:'editor'},list,el('div',{className:'card stage'},text,toolbar,hint,canvas));
+  const failed=data.error?el('div',{className:'card error',role:'alert'},data.error):null;
+  return el('div',{className:'editor'},list,el('div',{className:'card stage'},failed,text,toolbar,hint,canvas));
 }
 async function toExport(){
   await flush();hideToast();
@@ -695,7 +717,7 @@ function exportView(){
       el('button',{className:'primary',disabled:busy,onclick:runExport},busy?'Wird exportiert …':'Jetzt exportieren')));
 }
 function render(){
-  if(!data.steps.length&&!(view=='edit'&&data.canUndo))view='start';
+  if(!data.steps.length&&!data.trash?.length&&!(view=='edit'&&data.canUndo))view='start';
   sel=Math.min(sel,Math.max(0,data.steps.length-1));
   const head=view=='start'?[el('div',{className:'logo'}),el('div',{className:'title'},'Stepwise')]
     :view=='export'?[el('button',{onclick:()=>go('edit')},'‹ Zurück zum Bearbeiten'),el('div',{className:'title'},'Exportieren')]

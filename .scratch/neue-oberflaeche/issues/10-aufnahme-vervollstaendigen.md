@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Alle Aufnahme-Tastenkürzel wirken wie bisher
-- [ ] Neu aufnehmen und weiter aufnehmen fügen an der richtigen Stelle ein
-- [ ] Papierkorb-Einträge lassen sich zurückholen
+- [x] Alle Aufnahme-Tastenkürzel wirken wie bisher
+- [x] Neu aufnehmen und weiter aufnehmen fügen an der richtigen Stelle ein
+- [x] Papierkorb-Einträge lassen sich zurückholen
+
+2026-12-04: Vom Nutzer getestet und bestätigt.

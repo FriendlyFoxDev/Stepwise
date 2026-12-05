@@ -4769,6 +4769,10 @@ class Recorder:
     def request_note_shot(self):
         self.ev_q.put(("note_shot", time.time()))
 
+    def request_shot(self):
+        """Einzelnes Bildschirmfoto als Schritt."""
+        self.ev_q.put(("shot", time.time()))
+
     def add_note(self, text):
         self.ev_q.put(("note", time.time(), text))
 
@@ -4785,7 +4789,7 @@ class Recorder:
                         if action == "note":
                             self.request_note_shot()  # Screenshot sofort, bevor das Notizfenster erscheint
                         elif action == "shot":
-                            self.ev_q.put(("shot", time.time()))
+                            self.request_shot()
                         self.ui_q.put(("hotkey", action))
                     self.kb.suppress_event()          # Tastenkürzel nicht an andere Programme weitergeben
         elif msg in (WM_KEYUP, WM_SYSKEYUP) and vk in self._hot_vks:
@@ -5281,6 +5285,11 @@ class Recorder:
 #  Anleitung: Zustand und Änderungen (ohne Oberfläche)
 # ════════════════════════════════════════════════════════════════════════
 
+class _Snapshot(list):
+    """Schritte eines Rückgängig-Stands samt Papierkorb – sonst wäre Zurückgeholtes nach „Rückgängig“ weg."""
+    trash = ()
+
+
 class Guide:
     """Schritte, Dokumentangaben, Papierkorb und „Rückgängig“ einer Anleitung."""
 
@@ -5300,16 +5309,19 @@ class Guide:
         self.steps, self.trash, self.doc = [], [], empty_doc()
 
     def snapshot(self):
-        self.undo_stack.append([dict(s, custom=dict(s["custom"]) if isinstance(s.get("custom"), dict)
-                                     else s.get("custom"),
-                                     **{k: copy.deepcopy(s[k]) for k in LAYER_KEYS if k in s})
-                                for s in self.steps])
+        state = _Snapshot(dict(s, custom=dict(s["custom"]) if isinstance(s.get("custom"), dict)
+                               else s.get("custom"),
+                               **{k: copy.deepcopy(s[k]) for k in LAYER_KEYS if k in s})
+                          for s in self.steps)
+        state.trash = list(self.trash)
+        self.undo_stack.append(state)
         del self.undo_stack[:-UNDO_LIMIT]
 
     def undo(self):
         if not self.undo_stack:
             return False
-        self.steps = self.undo_stack.pop()
+        state = self.undo_stack.pop()
+        self.steps, self.trash = list(state), list(state.trash)
         return True
 
     def mark_changed(self):
@@ -5331,6 +5343,8 @@ class Guide:
             for t_ in trash:
                 t_["_orig"] += start
             self.trash += trash
+        if insert and not new:          # nichts aufgenommen: der zu ersetzende Schritt bleibt
+            return new
         if insert:
             tail = self.steps[start + (1 if insert[1] else 0):]
             self.steps = self.steps[:start] + new + tail

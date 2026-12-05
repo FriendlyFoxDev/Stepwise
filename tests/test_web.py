@@ -210,6 +210,103 @@ def secret_image():
     return img
 
 
+class ScriptRecorder(FakeRecorder):
+    """Merkt sich die Befehle; die Schritte legt der Test selbst an."""
+    def __init__(self, settings, ui_queue, steps):
+        self.steps, self.paused, self.calls = steps, False, []
+
+    def start(self):
+        pass
+
+    def request_shot(self):
+        self.calls.append("shot")
+
+    def request_note_shot(self):
+        self.calls.append("note_shot")
+
+    def add_note(self, text):
+        self.calls.append(("note", text))
+
+
+def key(k):
+    img = sw.encode_jpeg(Image.new("RGB", (400, 200), "white"))
+    return dict(kind="key", keys=["ctrl", k], t=0.0, _t=0.0, img=img)
+
+
+class RecordingExtras(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.c = web.Controller(dict(SETTINGS, merge_menus=False, auto_title=False), ScriptRecorder, library=self.dir)
+        self.record(None, False, "a", "b", "c")
+
+    def record(self, at, replace, *keys):
+        self.assertTrue(self.c.start(at, replace))
+        self.c.recorder.steps.extend(key(k) for k in keys)
+        self.c.stop()
+
+    def keys(self, steps=None):
+        return [s["keys"][1] for s in (self.c.guide.steps if steps is None else steps)]
+
+    def saved(self):
+        return self.keys(sw.load_project(os.path.join(self.dir, self.c.gid))["steps"])
+
+    def test_hotkeys_pause_note_and_shot(self):
+        self.c.start()
+        rec = self.c.recorder
+        self.c.handle(("hotkey", "pause"))
+        self.assertEqual((rec.paused, self.c.paused), (True, True))
+        self.c.handle(("hotkey", "pause"))
+        self.assertFalse(rec.paused)
+        self.c.handle(("hotkey", "note"))                      # Bild macht der Rekorder beim Kürzel selbst
+        self.assertEqual((rec.paused, self.c.noting, rec.calls), (True, True, []))
+        self.c.handle(("hotkey", "pause"))                     # während der Notiz ohne Wirkung
+        self.assertTrue(self.c.end_note("  Achtung  "))
+        self.assertEqual((rec.paused, rec.calls), (False, [("note", "Achtung")]))
+        self.c.pause()
+        self.assertTrue(self.c.begin_note())                   # Knopf: Bild erst anfordern
+        self.c.end_note("")
+        self.assertEqual((rec.paused, rec.calls[-1]), (True, "note_shot"))   # bleibt pausiert
+        self.c.shot()
+        self.assertEqual(rec.calls[-1], "shot")
+
+    def test_continue_after_a_step(self):
+        gid = self.c.gid
+        self.record(2, False, "x", "y")
+        self.assertEqual((self.keys(), self.c.gid, self.c.view()["focus"]), (list("abxyc"), gid, 2))
+        self.assertEqual(self.saved(), list("abxyc"))
+        self.c.undo()
+        self.assertEqual(self.keys(), list("abc"))
+
+    def test_record_a_step_again(self):
+        self.record(1, True, "x", "y")
+        self.assertEqual(self.keys(), list("axyc"))
+        self.record(0, True)                                   # nichts aufgenommen: alter Schritt bleibt
+        self.assertEqual(self.keys(), list("axyc"))
+        self.assertFalse(self.c.start(4, True))                # gibt es nicht
+        self.c.undo()
+        self.assertEqual(self.keys(), list("abc"))
+
+    def test_crash_while_inserting_keeps_everything(self):
+        self.c.start(1, True)
+        self.c.recorder.steps.append(key("x"))
+        self.c.handle(("count", 1))
+        self.assertEqual(self.c.count, 1)
+        self.assertEqual(self.saved(), list("axbc"))           # alter Schritt noch da, neuer schon gesichert
+
+    def test_trash_can_be_restored_and_undone(self):
+        self.c.guide.trash = [dict(key("t"), _orig=1), dict(key("u"), _orig=9)]
+        self.assertEqual(len(self.c.view()["trash"]), 2)
+        v = self.c.restore(0)
+        self.assertEqual((self.keys(), len(v["trash"])), (list("atbc"), 1))
+        v = self.c.undo()
+        self.assertEqual((self.keys(), len(v["trash"])), (list("abc"), 2))
+        self.assertEqual(self.c.restore(None)["trash"], [])
+        self.assertEqual(self.saved(), list("atbcu"))
+        self.assertEqual(len(self.c.restore(5)["steps"]), 5)
+
+
 class ClickInLens(unittest.TestCase):
     def setUp(self):
         self.c = web.Controller(dict(SETTINGS, auto_clean=False), ClickRecorder)

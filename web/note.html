@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Stepwise Notiz</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;gap:10px;padding:16px;background:#17162b;color:#fff;
+  font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;border:1px solid #ffffff2b;overflow:hidden}
+label{font-weight:700;font-size:15px}label small{display:block;font-weight:400;font-size:12px;color:#a8a6c4;margin-top:2px}
+textarea{flex:1;resize:none;font:inherit;font-size:14px;color:#fff;background:#ffffff12;border:1px solid #ffffff2b;border-radius:12px;padding:10px 12px;outline:0}
+textarea:focus{border-color:#ff4d6d;box-shadow:0 0 0 3px #ff4d6d33}
+div{display:flex;gap:8px;justify-content:flex-end}
+button{font:inherit;font-weight:600;color:#fff;border:0;border-radius:99px;padding:8px 18px;cursor:pointer;background:#ffffff1c}
+button.go{background:linear-gradient(135deg,#ff7a59,#ff3d77 55%,#b14cff)}button:focus-visible{outline:2px solid #fff}
+</style>
+<label for="text">Notiz hinzufügen<small>Sie erscheint als eigener Schritt. Die Aufnahme wartet so lange.</small></label>
+<textarea id="text" maxlength="2000"></textarea>
+<div><button onclick="done('')">Abbrechen (Esc)</button><button class="go" onclick="done(box.value)">Hinzufügen (Enter)</button></div>
+<script>
+const box=document.getElementById('text');
+function reset(){box.value='';box.focus()}
+function done(text){pywebview.api.note_done(text)}
+addEventListener('keydown',e=>{
+  if(e.key=='Escape'){e.preventDefault();done('')}
+  if(e.key=='Enter'&&!e.shiftKey&&e.target.tagName!='BUTTON'){e.preventDefault();done(box.value)}
+});
+</script>
+</html>

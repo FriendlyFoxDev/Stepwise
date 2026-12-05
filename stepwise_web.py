@@ -45,6 +45,10 @@ class Controller:
         self.guide = sw.Guide()
         self.title, self.error = "", None
         self.recorder = None
+        self.paused = self.noting = False
+        self._insert = None                  # (Position, ersetzen), während in eine Anleitung aufgenommen wird
+        self._rec_steps = []                 # die Liste, in die der Rekorder schreibt
+        self.focus = 0                       # Schritt, der nach der Aufnahme ausgewählt ist
         self.q = queue.Queue()
         self.on_change = on_change
         self._recorder_cls = recorder_cls
@@ -62,7 +66,7 @@ class Controller:
 
     @property
     def count(self):
-        return len(self.guide.steps)
+        return len(self._rec_steps if self.recorder else self.guide.steps)
 
     # ── Bibliothek: ein Ordner je Anleitung, automatisch gespeichert, nie von selbst gelöscht ──
     def _folder(self, gid):
@@ -77,11 +81,15 @@ class Controller:
     def save(self):
         with self._lock:
             g = self.guide
-            if not (self.gid or g.steps):
+            steps = g.steps
+            if self.recorder and self._insert:       # Zwischenstand schon an seinem Platz sichern
+                at = self._insert[0]
+                steps = steps[:at] + list(self._rec_steps) + steps[at:]
+            if not (self.gid or steps or g.trash):
                 return
             try:
                 self.gid = self.gid or uuid.uuid4().hex
-                sw.write_folder(self._folder(self.gid), g.steps, self.title, g.doc, g.trash)
+                sw.write_folder(self._folder(self.gid), steps, self.title, g.doc, g.trash)
                 self.save_error = None
             except Exception as e:
                 sw.log(traceback.format_exc())
@@ -92,6 +100,7 @@ class Controller:
         self.guide, self.gid, self.title = guide, gid, title
         self.error = self.save_error = None
         self.exported, self._pictures = [], {}
+        self.focus = 0
 
     def _cover(self, folder, steps):
         for s in steps:
@@ -182,14 +191,27 @@ class Controller:
         return self.view()
 
     # ── Aufnahme ──
-    def start(self):
+    def start(self, insert_at=None, replace=False):
+        """Ohne insert_at entsteht eine neue Anleitung. Sonst wird an dieser Stelle der geöffneten
+        eingefügt; replace nimmt den Schritt dort neu auf."""
         self._join_scan()
         with self._lock:
             if self.recorder:
                 return False
-            self._show(sw.Guide(), None, "")     # die bisherige liegt schon in der Bibliothek
+            if insert_at is None:
+                self._show(sw.Guide(), None, "")     # die bisherige liegt schon in der Bibliothek
+                self._insert, steps = None, self.guide.steps
+            else:
+                old = self.guide.steps
+                if not 0 <= insert_at <= len(old) - bool(replace) or (replace and old[insert_at]["kind"] == "section"):
+                    return False
+                self.guide.snapshot()
+                self._insert, steps = (insert_at, bool(replace)), []
+                self.error = None
+            self.paused = self.noting = False
+            self._rec_steps = steps
             self.q = queue.Queue()
-            self.recorder = self._recorder_cls(self.s, self.q, self.guide.steps)
+            self.recorder = self._recorder_cls(self.s, self.q, steps)
             return True
 
     def listen(self):
@@ -209,9 +231,14 @@ class Controller:
             rec, self.recorder = self.recorder, None
             if not rec:
                 return False
-            new = self.guide.finish_recording(rec.stop(), 0, None, self.s)
-            if self.s.get("auto_title", True) and new:
+            insert, self._insert = self._insert, None
+            self.paused = self.noting = False
+            new = self.guide.finish_recording(rec.stop(), 0, insert, self.s)
+            if insert and not new:
+                self.guide.undo_stack.pop()          # nichts geändert, nichts zurückzunehmen
+            if self.s.get("auto_title", True) and new and not insert:
                 self.title = sw.suggest_title(self.guide.steps, self.s["ui_lang"]) or ""
+            self.focus = insert[0] if insert else 0
             self._mark_unscanned(new)
             self.save()
         self._scan_pending()
@@ -259,10 +286,62 @@ class Controller:
         if total:
             self.on_change()
 
+    def pause(self):
+        with self._lock:
+            if not self.recorder or self.noting:
+                return False
+            self.paused = self.recorder.paused = not self.paused
+            return True
+
+    def shot(self):
+        with self._lock:
+            if self.recorder:
+                self.recorder.request_shot()
+
+    def begin_note(self, shot_taken=False):
+        """Für die Dauer der Eingabe hält die Aufnahme an. Das Bild zeigt den Stand davor."""
+        with self._lock:
+            if not self.recorder or self.noting:
+                return False
+            if not shot_taken:
+                self.recorder.request_note_shot()
+            self.noting = self.recorder.paused = True
+            return True
+
+    def end_note(self, text):
+        with self._lock:
+            if not self.noting:
+                return False
+            self.noting = False
+            if self.recorder:
+                if text.strip():
+                    self.recorder.add_note(text.strip())
+                self.recorder.paused = self.paused
+            return True
+
+    def restore(self, i=None):
+        """Aussortierte Klicks aus dem Papierkorb zurückholen: Nummer i oder alle."""
+        self._join_scan()
+        with self._lock:
+            trash = self.guide.trash
+            if self.recording or not (i is None or 0 <= i < len(trash)):
+                return self.view()
+            items = list(trash) if i is None else [trash[i]]
+            self.guide.restore_trash(items)
+            back = [s for s in self.guide.steps if any(s["img"] is t["img"] for t in items)]
+            self._mark_unscanned(back)           # Aussortiertes wurde noch nicht durchsucht
+            self.save()
+        self._scan_pending()
+        return self.view()
+
     def handle(self, msg):
-        """Meldung des Rekorders verarbeiten. Pause und Notiz folgen mit Aufgabe 10."""
+        """Meldung des Rekorders verarbeiten. Das Bild zum Tastenkürzel „Foto“ macht er selbst."""
         if msg == ("hotkey", "stop"):
             self.stop()
+        elif msg == ("hotkey", "pause"):
+            self.pause()
+        elif msg == ("hotkey", "note"):
+            self.begin_note(shot_taken=True)
         elif msg[0] == "error":
             self.error = msg[1]
             self.stop()
@@ -271,7 +350,7 @@ class Controller:
         else:
             with self._lock:                          # schon während der Aufnahme: Absturz kostet nichts
                 if self.recording:
-                    self._mark_unscanned(self.guide.steps)
+                    self._mark_unscanned(self._rec_steps)
                     self.save()
         self.on_change()
 
@@ -620,6 +699,9 @@ class Controller:
                 "loupe": {"zoom": lp[1], "shape": own.get("shape", "circle"), "click": bool(own.get("click")),
                           "beam": own.get("beam", sw.LOUPE_BEAM)} if lp else None}
 
+    def _trash_view(self, s):
+        return {"text": sw.describe(s, self.s["ui_lang"]), "thumb": self._thumb(s, 1, self._picture_key(s, 1))}
+
     def view(self):
         with self._lock:
             steps = [] if self.recorder else list(self.guide.steps)
@@ -629,6 +711,8 @@ class Controller:
                 views.append(self._step_view(s, n))
             return {"recording": self.recording, "title": self.title, "error": self.error,
                     "id": self.gid, "saveError": self.save_error,
+                    "focus": self.focus,
+                    "trash": [] if self.recorder else [self._trash_view(t) for t in self.guide.trash],
                     "stopKey": " + ".join(sw.hotkey_parts(self.s["hotkey_stop"], self.s["ui_lang"])),
                     "canUndo": not self.recorder and bool(self.guide.undo_stack),
                     "markStyle": self.s["click_style"], "steps": views,
@@ -651,8 +735,9 @@ class Api:
 
     def __init__(self, controller):
         self._c = controller
-        self._main = self._overlay = None
-        self._minimized = False
+        self._main = self._overlay = self._note = None
+        self._minimized = self._note_open = False
+        self._before_note = None             # Fenster, das nach der Notiz wieder nach vorn kommt
 
     def view(self):
         return self._c.view()
@@ -722,8 +807,8 @@ class Api:
             sw.save_settings(self._c.s)
         return self._c.folder
 
-    def start(self):
-        if not sw.IS_WIN or not self._c.start():
+    def start(self, insert_at=None, replace=False):
+        if not sw.IS_WIN or not self._c.start(None if insert_at is None else int(insert_at), bool(replace)):
             return
         self._main.minimize()
         self._minimized = True
@@ -734,8 +819,58 @@ class Api:
         self._refresh()
 
     def stop(self):
+        self._finish_note()
         if self._c.stop():
             self._refresh()
+
+    def pause(self):
+        if self._c.pause():
+            sw.beep("pause" if self._c.paused else "resume", self._c.s["sounds"])
+            self._refresh()
+
+    def shot(self):
+        self._c.shot()
+        sw.beep("note", self._c.s["sounds"])
+
+    def note(self):
+        if self._c.begin_note():
+            self._refresh()
+
+    def note_done(self, text):
+        if self._c.end_note(str(text)):
+            if str(text).strip():
+                sw.beep("note", self._c.s["sounds"])
+            self._refresh()
+
+    def restore(self, i):
+        return self._c.restore(None if i is None else int(i))
+
+    def _finish_note(self):
+        """Vor dem Beenden: ein angefangener Hinweis geht nicht verloren."""
+        if self._c.noting:
+            self.note_done(self._note.evaluate_js("document.getElementById('text').value") or "")
+
+    def _sync_note(self):
+        """Eingabefenster zeigen bzw. verstecken, je nachdem ob gerade eine Notiz entsteht."""
+        if self._c.noting == self._note_open:
+            return
+        self._note_open = self._c.noting
+        try:
+            if self._note_open:
+                self._before_note = sw.user32.GetForegroundWindow()
+                hwnd = hwnd_of(self._note)
+                sw.user32.SetWindowDisplayAffinity(hwnd, 0x11)
+                self._note.show()
+                sw.user32.keybd_event(0x12, 0, 0, 0)         # kurzer Alt-Druck hebt die Fokus-Sperre auf
+                sw.user32.keybd_event(0x12, 0, 2, 0)
+                sw.user32.SetForegroundWindow(hwnd)
+                self._note.evaluate_js("reset()")
+            else:
+                self._note.hide()
+                if self._before_note:
+                    sw.user32.SetForegroundWindow(self._before_note)
+        except Exception:
+            sw.log(traceback.format_exc())
 
     def _show_overlay(self):
         if not self._c.s.get("show_overlay", True):
@@ -746,15 +881,18 @@ class Api:
                 return
             ex = sw.user32.GetWindowLongW(hwnd, -20)
             sw.user32.SetWindowLongW(hwnd, -20, ex | 0x08000000 | 0x00000080)   # NOACTIVATE | TOOLWINDOW
-            self._overlay.evaluate_js("reset()")
+            keys = {k: " + ".join(sw.hotkey_parts(self._c.s["hotkey_" + k], self._c.s["ui_lang"]))
+                    for k in ("stop", "pause", "note", "shot")}
+            self._overlay.evaluate_js(f"reset({json.dumps(keys)})")
             sw.user32.ShowWindow(hwnd, 4)                               # SW_SHOWNOACTIVATE
         except Exception:
             sw.log(traceback.format_exc())
 
     def _refresh(self):
         """Nach jeder Änderung: Anzeige zählt mit; nach dem Stoppen kommt das Fenster zurück."""
+        self._sync_note()
         if self._c.recording:
-            self._overlay.evaluate_js(f"count({self._c.count})")
+            self._overlay.evaluate_js(f"count({self._c.count},{json.dumps(self._c.paused)})")
             return
         if self._overlay_visible():
             self._overlay.hide()
@@ -770,7 +908,15 @@ class Api:
     def _pump(self):
         while True:
             try:                  # mit Timeout: jede Aufnahme bringt eine neue Warteschlange mit
-                self._c.handle(self._c.q.get(timeout=0.1))
+                msg = self._c.q.get(timeout=0.1)
+                if msg == ("hotkey", "stop") or msg[0] == "error":
+                    self._finish_note()
+                paused = self._c.paused
+                self._c.handle(msg)
+                if self._c.paused != paused and self._c.recording:
+                    sw.beep("pause" if self._c.paused else "resume", self._c.s["sounds"])
+                elif msg == ("hotkey", "shot"):
+                    sw.beep("note", self._c.s["sounds"])
             except queue.Empty:
                 pass
             except Exception:
@@ -799,12 +945,16 @@ def main(steps=(), path=None, library=None):
         api._c.stop()                    # kein Rückgabewert, False würde das Schließen verhindern
 
     api._main.events.closing += closing
-    width = 320
+    width = 520
     api._overlay = webview.create_window("Stepwise Aufnahme", os.path.join(WEB, "overlay.html"), js_api=api,
                                          width=width, height=60, frameless=True, on_top=True, hidden=True,
                                          resizable=False, min_size=(width, 60), x=(webview.screens[0].width - width) // 2, y=10)
-    # shortcut: schließt man das Hauptfenster, wird die versteckte Anzeige mit zerstört
-    api._main.events.closed += lambda: api._overlay.destroy()
+    screen = webview.screens[0]
+    api._note = webview.create_window("Stepwise Notiz", os.path.join(WEB, "note.html"), js_api=api,
+                                      width=460, height=240, frameless=True, on_top=True, hidden=True,
+                                      resizable=False, x=(screen.width - 460) // 2, y=(screen.height - 240) // 3)
+    # shortcut: schließt man das Hauptfenster, werden die versteckten Fenster mit zerstört
+    api._main.events.closed += lambda: (api._overlay.destroy(), api._note.destroy())
     webview.start(lambda: threading.Thread(target=api._pump, daemon=True).start())
 
 
