@@ -434,7 +434,7 @@ class Controller:
         lang, brand = self.s["ui_lang"], self._brand()
         try:
             found = ai.review(self.s, steps, lang, self.s.get("desc_tone"), lambda st: sw.describe(st, lang),
-                              lambda st, n: sw.compose(st, "simple", brand, n)[0])
+                              lambda st, n: sw.compose(st, "simple", brand, n)[:2])
         except ai.AiError as e:
             self.ai_error = str(e)
         except Exception as e:
@@ -448,6 +448,12 @@ class Controller:
 
     def take_ai(self, i, field, accept):
         return self._edit(i, lambda: self.guide.take_ai(i, field, accept, self.s["ui_lang"]))
+
+    def take_hint(self, i, k, accept):
+        return self._edit(i, lambda: self.guide.take_hint(i, k, accept))
+
+    def confirm_redact(self, i, keep):
+        return self._edit(i, lambda: self.guide.confirm_redact(i, keep))
 
     # „unscanned“ wird mitgespeichert: Wird Stepwise vor der Suche beendet, läuft sie beim Öffnen nach.
     def _mark_unscanned(self, steps):
@@ -973,6 +979,9 @@ class Controller:
                            for x in s.get("shapes") or []],
                 "suspect": s.get("suspect"), "aiReason": s.get("ai_reason"),
                 "aiText": s.get("ai_text"), "aiMerge": s.get("ai_merge"),
+                "hints": [{"t": h["t"], "src": h.get("src"), "why": h.get("why"), "text": h.get("text")}
+                          for h in s.get("hints") or []],
+                "autoRedact": sorted({r["auto"] for r in s.get("redact") or [] if r.get("auto") and not r.get("ok")}),
                 "ownStyle": s.get("click_style"), "color": marks["mark_color"], "plain": marks["mark_plain"],
                 "loupe": {"zoom": lp[1], "shape": own.get("shape", "circle"), "click": bool(own.get("click")),
                           "beam": own.get("beam", sw.LOUPE_BEAM)} if lp else None}
@@ -1050,6 +1059,12 @@ class Api:
 
     def take_ai(self, i, field, accept):
         return self._c.take_ai(int(i), str(field), bool(accept))
+
+    def take_hint(self, i, k, accept):
+        return self._c.take_hint(int(i), int(k), bool(accept))
+
+    def confirm_redact(self, i, keep):
+        return self._c.confirm_redact(int(i), bool(keep))
 
     def ai_review(self):
         return self._c.ai_review()

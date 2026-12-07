@@ -140,6 +140,60 @@ class Misclicks(unittest.TestCase):
         self.assertFalse(r.steps[1].get("still"))
 
 
+class ToolHints(unittest.TestCase):
+    def step(self, size=(1600, 900), rect=(400, 300, 480, 330), **extra):
+        img = sw.encode_jpeg(Image.new("RGB", size, "white"))
+        return dict(kind="click", t=0, _t=0, img=img, click={"pt": [440, 315], "rect": list(rect)}, **extra)
+
+    def test_loupe_for_small_target_in_large_image(self):
+        self.assertEqual([h["t"] for h in sw.tool_hints(self.step())], ["loupe"])
+        self.assertEqual(sw.tool_hints(self.step(size=(800, 500))), [])          # kleines Bild: lesbar
+        self.assertEqual(sw.tool_hints(self.step(zoom=[0, 0, 900, 560])), [])     # schon zugeschnitten
+        self.assertEqual(sw.tool_hints(self.step(rect=(0, 0, 900, 400))), [])     # großes Ziel
+        self.assertEqual(sw.tool_hints(self.step(), loupe_all=True), [])
+        self.assertEqual(sw.tool_hints(dict(self.step(), kind="key")), [])
+
+    def test_arrow_for_tiny_target(self):
+        hints = sw.tool_hints(self.step(size=(800, 500), rect=(430, 305, 450, 325)))
+        self.assertEqual([h["t"] for h in hints], ["arrow"])
+        self.assertLess(hints[0]["p1"][0], hints[0]["p2"][0])
+
+    def test_finish_recording_suggests_and_take_or_discard(self):
+        g = sw.Guide()
+        g.finish_recording([self.step(el={"name": "OK", "type": "Button"}, win={"kind": "window", "hwnd": 1})],
+                           0, None, {})
+        self.assertEqual([h["t"] for h in g.steps[0]["hints"]], ["loupe"])
+        self.assertTrue(g.take_hint(0, 0, True))
+        self.assertEqual(g.steps[0]["loupe"], {"on": True, "pt": [440, 315]})
+        self.assertNotIn("hints", g.steps[0])
+        g.undo()
+        self.assertNotIn("loupe", g.steps[0])
+        self.assertTrue(g.take_hint(0, 0, False))
+        self.assertNotIn("loupe", g.steps[0])
+        self.assertFalse(g.take_hint(0, 0, True))
+        g = sw.Guide()
+        g.finish_recording([self.step()], 0, None, {"suggest_tools": False})
+        self.assertNotIn("hints", g.steps[0])
+
+    def test_text_and_redact_hints(self):
+        s = self.step()
+        sw.apply_hint(s, {"t": "text", "pt": [1, 2], "text": "Hier"})
+        sw.apply_hint(s, {"t": "redact", "box": [1, 2, 30, 40]})
+        self.assertEqual(s["shapes"], [{"t": "text", "pt": [1, 2], "text": "Hier"}])
+        self.assertEqual(s["redact"], [{"box": [1, 2, 30, 40], "mode": "pixel"}])
+
+    def test_confirm_automatic_redaction(self):
+        g = sw.Guide()
+        g.steps = [self.step(redact=[{"box": [1, 1, 9, 9], "mode": "pixel", "auto": "sensitive"},
+                                     {"box": [5, 5, 50, 50], "mode": "black"}])]
+        self.assertTrue(g.confirm_redact(0, True))
+        self.assertTrue(g.steps[0]["redact"][0]["ok"])
+        self.assertFalse(g.confirm_redact(0, False))                # schon bestätigt
+        g.undo()
+        self.assertTrue(g.confirm_redact(0, False))
+        self.assertEqual(g.steps[0]["redact"], [{"box": [5, 5, 50, 50], "mode": "black"}])
+
+
 class Merging(unittest.TestCase):
     def test_typing_in_the_same_field_becomes_one_step(self):
         steps = sw.merge_typing([typed("Max ", 0), typed("Mustermann", 3, confirm="enter"), typed("x", 4, name="PLZ")])

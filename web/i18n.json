@@ -1062,5 +1062,61 @@
  "✓ Die KI antwortet.": [
   "✓ The AI responds.",
   "✓ AI răspunde."
+ ],
+ "Automatisch unkenntlich gemacht": [
+  "Made unreadable automatically",
+  "Făcut ilizibil automat"
+ ],
+ "Passwortfeld": [
+  "Password field",
+  "Câmp de parolă"
+ ],
+ "E-Mail, Telefon, IBAN oder Kartennummer": [
+  "email, phone, IBAN or card number",
+  "e-mail, telefon, IBAN sau număr de card"
+ ],
+ "Stelle": [
+  "area",
+  "zonă"
+ ],
+ "Bitte im Bild prüfen.": [
+  "Please check the image.",
+  "Verificați imaginea."
+ ],
+ "Die Stellen bleiben unkenntlich.": [
+  "The areas stay unreadable.",
+  "Zonele rămân ilizibile."
+ ],
+ "Passt": [
+  "Looks good",
+  "E în regulă"
+ ],
+ "Die automatisch gefundenen Stellen wieder lesbar machen.": [
+  "Make the automatically found areas readable again.",
+  "Faceți din nou lizibile zonele găsite automat."
+ ],
+ "Lupe auf diese Stelle": [
+  "Loupe on this spot",
+  "Lupă pe acest loc"
+ ],
+ "Pfeil auf diese Stelle": [
+  "Arrow to this spot",
+  "Săgeată spre acest loc"
+ ],
+ "Beschriftung": [
+  "Label",
+  "Etichetă"
+ ],
+ "Weitere Stelle verpixeln": [
+  "Pixelate another area",
+  "Pixelează încă o zonă"
+ ],
+ "Das Ziel ist im großen Bild schwer zu erkennen.": [
+  "The target is hard to see in the large image.",
+  "Ținta e greu de văzut în imaginea mare."
+ ],
+ "Das Ziel ist sehr klein.": [
+  "The target is very small.",
+  "Ținta este foarte mică."
  ]
 }

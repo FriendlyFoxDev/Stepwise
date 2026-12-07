@@ -17,7 +17,11 @@ from PIL import Image  # noqa: E402
 IMG = sw.encode_jpeg(Image.new("RGB", (300, 200), "white"))
 ANSWER = {"unnecessary": [{"step": 2, "reason": "Klick ohne Wirkung"}],
           "merge": [{"steps": [3, 4], "text": "Wählen Sie Datei › Speichern."}],
-          "texts": [{"step": 1, "text": "Klicken Sie auf „Neu“."}]}
+          "texts": [{"step": 1, "text": "Klicken Sie auf „Neu“."}],
+          "tools": [{"step": 5, "tool": "redact", "box": [100, 100, 300, 200], "reason": "Name"},
+                    {"step": 5, "tool": "text", "x": 500, "y": 500, "text": "Speichern"},
+                    {"step": 5, "tool": "zaubern", "x": 1, "y": 1}, {"step": 9, "tool": "loupe", "x": 1, "y": 1},
+                    {"step": 5, "tool": "redact", "box": [1, 1]}]}
 
 
 def click(name, t=0.0):
@@ -47,12 +51,16 @@ class Providers(unittest.TestCase):
         with mock.patch.object(ai, "get_key", lambda p: "geheim"), \
                 mock.patch.object(ai.urllib.request, "urlopen", urlopen):
             found = ai.review(s, steps(), "de", "formal", lambda st: sw.describe(st, "de"),
-                              lambda st, n: Image.new("RGB", (2000, 1000), "white"))
+                              lambda st, n: (Image.new("RGB", (2000, 1000), "white"), (100, 50)))
         return found, sent[0]
 
     def check(self, found):
         self.assertEqual(sorted((f, s["el"]["name"]) for s, f, _ in found),
-                         [("ai_merge", "Datei"), ("ai_text", ""), ("suspect", "Leer")])
+                         [("ai_merge", "Datei"), ("ai_text", ""), ("hint", "OK"), ("hint", "OK"), ("suspect", "Leer")])
+        hints = [v for _, f, v in found if f == "hint"]
+        # 0–1000 auf das gezeigte Bild (2000×1000, Versatz 100/50) umgerechnet
+        self.assertEqual(hints[0], {"t": "redact", "src": "ai", "why": "Name", "box": [300, 150, 700, 250]})
+        self.assertEqual((hints[1]["t"], hints[1]["pt"], hints[1]["text"]), ("text", [1100, 550], "Speichern"))
 
     def test_gemini(self):
         found, (url, headers, body) = self.run_with("gemini", {"candidates": [{"content": {"parts": [
@@ -173,7 +181,11 @@ class Controller(unittest.TestCase):
             c.ai_review()
             c._ai.join()
             v = c.view()
-        self.assertEqual((v["ai"]["found"], v["ai"]["error"], changes), (3, None, [1]))
+        self.assertEqual((v["ai"]["found"], v["ai"]["error"], changes), (5, None, [1]))
+        self.assertEqual([h["t"] for h in v["steps"][4]["hints"]], ["redact", "text"])
+        v = c.take_hint(4, 0, True)
+        self.assertEqual(len(c.guide.steps[4]["redact"]), 1)
+        self.assertEqual([h["t"] for h in v["steps"][4]["hints"]], ["text"])
         self.assertEqual(v["steps"][1]["suspect"], "ai")
         self.assertEqual(v["steps"][2]["aiMerge"]["count"], 2)
         v = c.take_ai(2, "ai_merge", True)

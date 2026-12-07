@@ -69,11 +69,12 @@ LANG_SHORT = {"de": "DE", "en": "EN", "ro": "RO"}
 MODIFIERS = ("ctrl", "alt", "shift", "win")
 HOTKEYS = ("hotkey_stop", "hotkey_pause", "hotkey_note", "hotkey_shot")
 AUTO_KEYS = ("merge_keys", "merge_clicks", "merge_typing", "merge_menus", "auto_clean", "auto_redact_pw", "auto_sensitive",
-             "auto_zoom", "keys_no_image", "auto_title")
+             "auto_zoom", "suggest_tools", "keys_no_image", "auto_title")
 AUTO_LABELS = {"merge_keys": "s_merge_keys", "merge_clicks": "s_merge_clicks", "merge_typing": "s_merge_typing",
                "auto_clean": "s_auto_clean",
                "auto_redact_pw": "s_auto_pw", "keys_no_image": "s_keys_noimg", "merge_menus": "s_merge_menus",
-               "auto_sensitive": "s_auto_sens", "auto_zoom": "s_auto_zoom", "auto_title": "s_auto_title"}
+               "auto_sensitive": "s_auto_sens", "auto_zoom": "s_auto_zoom", "auto_title": "s_auto_title",
+               "suggest_tools": "s_suggest_tools"}
 KEY_SHOT_DELAY = 0.6         # Sekunden nach einem Tastendruck, bis der Screenshot gemacht wird
 BROWSERS = {"chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe", "vivaldi.exe", "chromium.exe",
             "iexplore.exe", "arc.exe"}
@@ -241,6 +242,8 @@ UI = {
         s_auto_sens_sub='E-Mail-Adressen, Telefonnummern, IBANs und Kartennummern per Texterkennung von Windows – im Bild-Editor wieder entfernbar.',
         s_auto_zoom='Auto-Zoom',
         s_auto_zoom_sub='Bei großen Fenstern automatisch auf den Bereich um den Klick zuschneiden – mit „Ganzes Bild“ jederzeit aufhebbar.',
+        s_suggest_tools='Lupe und Pfeil vorschlagen',
+        s_suggest_tools_sub='Bei großen Bildern mit kleinem Ziel eine Lupe, bei winzigen Zielen einen Pfeil – erst nach Ihrer Bestätigung.',
         s_auto_title='Titel vorschlagen',
         s_auto_title_sub='Nach der Aufnahme einen Titel aus Programm und Seite vorschlagen, solange noch keiner eingetragen ist.',
         s_text_hdr='Beschreibung & Klick',
@@ -421,6 +424,8 @@ UI = {
         s_auto_sens_sub='Email addresses, phone numbers, IBANs and card numbers via Windows text recognition – removable in the image editor.',
         s_auto_zoom='Auto zoom',
         s_auto_zoom_sub='Crop large windows to the area around the click – undo any time with “Whole image”.',
+        s_suggest_tools='Suggest loupe and arrow',
+        s_suggest_tools_sub='A loupe for large images with a small target, an arrow for tiny targets – only after you confirm.',
         s_auto_title='Suggest a title',
         s_auto_title_sub='After recording, suggest a title from program and page if none is set yet.',
         s_text_hdr='Description & click',
@@ -601,6 +606,8 @@ UI = {
         s_auto_sens_sub='Adrese de e-mail, numere de telefon, IBAN-uri și numere de card prin recunoașterea textului din Windows – se pot elimina în editor.',
         s_auto_zoom='Zoom automat',
         s_auto_zoom_sub='La ferestre mari, decupează automat zona din jurul clicului – anulabil oricând cu „Imagine întreagă”.',
+        s_suggest_tools='Propune lupă și săgeată',
+        s_suggest_tools_sub='O lupă la imagini mari cu țintă mică, o săgeată la ținte foarte mici – doar după confirmarea dvs.',
         s_auto_title='Propune un titlu',
         s_auto_title_sub='După înregistrare propune un titlu din program și pagină, dacă nu există încă unul.',
         s_text_hdr='Descriere și clic',
@@ -951,6 +958,7 @@ def default_settings():
         "hotkey_shot": "ctrl+shift+f9",
         "merge_keys": True, "merge_clicks": True, "merge_typing": True, "auto_clean": True, "auto_redact_pw": True,
         "keys_no_image": True, "merge_menus": True, "auto_sensitive": True, "auto_zoom": True, "auto_title": True,
+        "suggest_tools": True,
         "click_style": "ring", "mark_color": "", "mark_plain": False, "desc_tone": "formal",
         "hide_mode": "minimize", "record_text": True, "all_monitors": False, "sounds": True,
         "capture_mode": "window", "record_scroll": True, "show_overlay": True,
@@ -2790,6 +2798,57 @@ def screen_changed(before, after, box=None, threshold=40):
         before, after = before.crop(box), after.crop(box)
     diff = ImageChops.difference(before.convert("L"), after.convert("L")).point(lambda v: 255 if v > 28 else 0)
     return diff.histogram()[255] >= threshold
+
+
+HINT_KINDS = ("loupe", "arrow", "text", "redact")
+
+
+def _image_size(step):
+    try:
+        with Image.open(io.BytesIO(step["img"])) as im:
+            return im.size
+    except Exception:
+        return None
+
+
+def tool_hints(step, loupe_all=False):
+    """Vorschläge für Bearbeitungswerkzeuge nach festen Regeln (ohne KI), in gespeicherten Bildkoordinaten:
+    Lupe – großes Bild ohne Ausschnitt und kleines Ziel; Pfeil – winziges Ziel, das man leicht übersieht.
+    Schwärzen/Verpixeln passiert schon automatisch (Passwortfelder, Texterkennung) und wird nur bestätigt."""
+    click = step.get("click") or {}
+    pt = click.get("pt")
+    if step["kind"] not in ("click", "double", "right", "middle", "type") or not pt or not show_image(step):
+        return []
+    size = _image_size(step)
+    if not size:
+        return []
+    z = step.get("zoom")
+    w = (z[2] - z[0]) if z else size[0]
+    r = click.get("rect")
+    rw, rh = (r[2] - r[0], r[3] - r[1]) if r else (0, 0)
+    out = []
+    if (not loupe_all and not (step.get("loupe") or {}).get("on") and w >= 1100
+            and (not r or (rw < 160 and rh < 50))):
+        out.append({"t": "loupe", "src": "rule", "pt": list(pt), "why": "small"})
+    if r and 0 < max(rw, rh) < 28:
+        p2 = [pt[0] - max(rw, 12) // 2 - 4, pt[1] - max(rh, 12) // 2 - 4]
+        p1 = [max(0, p2[0] - 110), max(0, p2[1] - 80)]
+        out.append({"t": "arrow", "src": "rule", "p1": p1, "p2": p2, "why": "tiny"})
+    return out
+
+
+def apply_hint(step, hint):
+    """Einen Vorschlag als echte Ebene eintragen (Lupe, Pfeil, Beschriftung oder Verpixelung)."""
+    t = hint["t"]
+    if t == "loupe":
+        step["loupe"] = {"on": True, "pt": list(hint["pt"])}
+    elif t == "arrow":
+        step["shapes"] = list(step.get("shapes") or []) + [{"t": "arrow", "p1": list(hint["p1"]), "p2": list(hint["p2"])}]
+    elif t == "text":
+        step["shapes"] = list(step.get("shapes") or []) + [{"t": "text", "pt": list(hint["pt"]),
+                                                            "text": str(hint.get("text") or "Text")[:80]}]
+    elif t == "redact":
+        step["redact"] = list(step.get("redact") or []) + [{"box": list(hint["box"]), "mode": hint.get("mode", "pixel")}]
 
 
 def step_details(step, lang):
@@ -5432,6 +5491,10 @@ class Guide:
             find_suspects(new)
         for s in new:
             s.pop("still", None)
+            if settings.get("suggest_tools", True):
+                hints = tool_hints(s, settings.get("loupe_mode") == "all")
+                if hints:
+                    s["hints"] = hints
         if insert and not new:          # nichts aufgenommen: der zu ersetzende Schritt bleibt
             return new
         if insert:
@@ -5502,6 +5565,33 @@ class Guide:
 
     AI_KEYS = ("ai_merge", "ai_text", "ai_reason")
 
+    def take_hint(self, i, k, accept):
+        """Werkzeug-Vorschlag k an Schritt i übernehmen oder verwerfen."""
+        s = self.steps[i] if 0 <= i < len(self.steps) else None
+        hints = (s or {}).get("hints") or []
+        if not 0 <= k < len(hints):
+            return False
+        self.snapshot()
+        hint = hints[k]
+        s["hints"] = hints[:k] + hints[k + 1:]
+        if not s["hints"]:
+            del s["hints"]
+        if accept:
+            apply_hint(s, hint)
+        return True
+
+    def confirm_redact(self, i, keep):
+        """Automatisch geschwärzte/verpixelte Stellen bestätigen (keep) oder entfernen."""
+        s = self.steps[i] if 0 <= i < len(self.steps) else None
+        if not s or not any(r.get("auto") and not r.get("ok") for r in s.get("redact") or []):
+            return False
+        self.snapshot()
+        if keep:
+            s["redact"] = [dict(r, ok=True) if r.get("auto") else r for r in s["redact"]]
+        else:
+            s["redact"] = [r for r in s["redact"] if not r.get("auto") or r.get("ok")]
+        return True
+
     def add_ai(self, found):
         """Vorschläge der KI eintragen [(Schritt, Feld, Wert)]; alte KI-Vorschläge fallen weg.
         Schritte, die es inzwischen nicht mehr gibt, werden übergangen. Gibt die Anzahl zurück."""
@@ -5511,12 +5601,20 @@ class Guide:
                 s.pop(k, None)
             if s.get("suspect") == "ai":
                 s.pop("suspect")
+            if any(h.get("src") == "ai" for h in s.get("hints") or []):
+                s["hints"] = [h for h in s["hints"] if h.get("src") != "ai"]
+                if not s["hints"]:
+                    del s["hints"]
         live, n = {id(s) for s in self.steps}, 0
         for step, field, value in found:
             if id(step) not in live:
                 continue
             if field == "suspect":
                 step["suspect"], step["ai_reason"] = "ai", value
+            elif field == "hint":
+                if any(h["t"] == value["t"] and h["t"] == "loupe" for h in step.get("hints") or []):
+                    continue                               # die Regel schlägt die Lupe schon vor
+                step["hints"] = list(step.get("hints") or []) + [value]
             elif field == "ai_merge":
                 at = next(i for i, s in enumerate(self.steps) if s is step)
                 if [id(s) for s in self.steps[at:at + value["count"]]] != value["ids"]:

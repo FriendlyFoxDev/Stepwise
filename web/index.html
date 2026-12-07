@@ -212,6 +212,12 @@ function suspectButtons(i){
   return [el('button',{className:'danger',title:tr('In den Papierkorb legen. Von dort lässt er sich zurückholen.'),onclick:e=>{stop(e);settle(i,true)},onkeydown:stop},tr('Entfernen')),
     el('button',{title:tr('Der Schritt ist richtig und bleibt in der Anleitung.'),onclick:e=>{stop(e);settle(i,false)},onkeydown:stop},tr('Behalten'))];
 }
+function hintText(h){
+  const what=h.t=='loupe'?tr('Lupe auf diese Stelle'):h.t=='arrow'?tr('Pfeil auf diese Stelle'):h.t=='text'?tr('Beschriftung')+' „'+h.text+'“'
+    :tr('Weitere Stelle verpixeln');
+  const why=h.why=='small'?tr('Das Ziel ist im großen Bild schwer zu erkennen.'):h.why=='tiny'?tr('Das Ziel ist sehr klein.'):h.why||'';
+  return what+(why?' – '+why:'');
+}
 async function takeAi(i,field,accept){
   hideToast();
   await act(()=>pywebview.api.take_ai(i,field,accept));
@@ -220,7 +226,7 @@ async function takeAi(i,field,accept){
 function aiBar(){
   const A=data.ai||{};
   if(!A.ready&&!A.error)return null;
-  const open=data.steps.filter(s=>s.suspect=='ai'||s.aiText||s.aiMerge).length;
+  const open=data.steps.reduce((n,s)=>n+(s.suspect=='ai')+!!s.aiText+!!s.aiMerge+(s.hints||[]).filter(h=>h.src=='ai').length,0);
   return el('div',{className:'card suspects ai',role:'status'},
     el('b',{},A.busy?tr('KI prüft die Schritte …'):A.error?tr('KI-Prüfung fehlgeschlagen'):A.found===0?tr('Die KI hat nichts gefunden.')
       :open?tr('{n} KI-Vorschläge',{n:open}):tr('KI-Prüfung')),
@@ -849,7 +855,7 @@ function item(s,i,number){
     el('span',{className:'n'},s.section?'§':number),
     s.thumb?el('img',{className:'thumb',src:s.thumb,alt:'',draggable:false}):el('span',{className:'thumb'}),
     el('p',{},s.text||tr('(ohne Überschrift)')),
-    !s.suspect&&(s.aiText||s.aiMerge)?el('div',{className:'why'},el('b',{},'✦ '+tr('KI-Vorschlag'))):null,
+    !s.suspect&&(s.aiText||s.aiMerge||s.hints?.length||s.autoRedact?.length)?el('div',{className:'why'},el('b',{},'✦ '+tr(s.aiText||s.aiMerge||s.hints?.some(h=>h.src=='ai')?'KI-Vorschlag':'Vorschlag'))):null,
     s.suspect?el('div',{className:'why',title:suspectReason(s.suspect,s.aiReason)},el('b',{},tr('Wahrscheinlich überflüssig')),...suspectButtons(i)):null);
 }
 function tool(label,tip,onclick,props={}){return el('button',{onclick,title:tip,...props},label)}
@@ -904,7 +910,16 @@ function editView(){
   const aiText=s.aiText?el('div',{className:'suspect ai',role:'status'},
     el('span',{},el('b',{},tr('KI-Vorschlag')+': '),'„'+s.aiText+'“'),
     ...take('ai_text',tr('Übernehmen'),tr('Diesen Text für den Schritt verwenden.'))):null;
-  return el('div',{className:'editor'},list,el('div',{className:'card stage'},failed,suspect,aiMerge,aiText,text,toolbar,hint,canvas));
+  const hints=(s.hints||[]).map((h,k)=>el('div',{className:'suspect'+(h.src=='ai'?' ai':''),role:'status'},
+    el('span',{},el('b',{},(h.src=='ai'?tr('KI-Vorschlag'):tr('Vorschlag'))+': '),hintText(h)),
+    el('button',{className:'primary',onclick:()=>act(()=>pywebview.api.take_hint(i,k,true))},tr('Übernehmen')),
+    el('button',{onclick:()=>act(()=>pywebview.api.take_hint(i,k,false))},tr('Verwerfen'))));
+  const redacted=s.autoRedact?.length?el('div',{className:'suspect',role:'status'},
+    el('span',{},el('b',{},tr('Automatisch unkenntlich gemacht')+': '),
+      s.autoRedact.map(a=>a=='pw'?tr('Passwortfeld'):a=='sensitive'?tr('E-Mail, Telefon, IBAN oder Kartennummer'):tr('Stelle')).join(', ')+'. '+tr('Bitte im Bild prüfen.')),
+    el('button',{className:'primary',title:tr('Die Stellen bleiben unkenntlich.'),onclick:()=>act(()=>pywebview.api.confirm_redact(i,true))},tr('Passt')),
+    el('button',{className:'danger',title:tr('Die automatisch gefundenen Stellen wieder lesbar machen.'),onclick:()=>act(()=>pywebview.api.confirm_redact(i,false))},tr('Entfernen'))):null;
+  return el('div',{className:'editor'},list,el('div',{className:'card stage'},failed,suspect,aiMerge,aiText,redacted,...hints,text,toolbar,hint,canvas));
 }
 async function toExport(){
   await flush();hideToast();

@@ -138,12 +138,29 @@ Find:
    several inputs into one form field). Give the step numbers and one text for the merged step.
 3. "texts": clearer texts for steps whose current text is vague (e.g. "Click the marked spot").
    Name the visible label of the button or field. Only list steps where your text is clearly better.
+4. "tools": image edits that help a reader, using coordinates on that step's screenshot, normalized
+   to 0-1000 (x from left, y from top):
+   - "redact": personal or confidential data still readable in the screenshot (names of people, addresses,
+     customer/contract numbers, amounts, tokens, private messages). Give "box": [x1, y1, x2, y2].
+     Already blacked out or pixelated areas are fine.
+   - "loupe": a spot too small to read where a magnifier helps. Give "x", "y".
+   - "text": a short label (max. 4 words, in {lang}) next to an important element. Give "x", "y", "text".
+   - "arrow": an arrow to an element that is hard to find. Give "x", "y" of the tip.
+   Only suggest edits that clearly help; most steps need none. Add "reason" (max. 8 words, in {lang}).
 
 Write every text in {lang}, as a {tone}, one sentence, without step numbers.
 Never invent steps. Keep reasons short (max. 12 words, in {lang}).
 Answer with JSON only, exactly in this shape:
 {{"unnecessary": [{{"step": 3, "reason": "..."}}], "merge": [{{"steps": [4, 5], "text": "..."}}],
- "texts": [{{"step": 2, "text": "..."}}]}}"""
+ "texts": [{{"step": 2, "text": "..."}}],
+ "tools": [{{"step": 2, "tool": "redact", "box": [100, 200, 300, 240], "reason": "..."}}]}}"""
+
+
+class _Numbered(dict):
+    """{Nummer: Schritt} plus die Bildmaße je Nummer."""
+    def __init__(self):
+        super().__init__()
+        self.frames = {}
 
 
 def _jpeg(img):
@@ -155,10 +172,11 @@ def _jpeg(img):
 
 
 def payload(steps, lang, tone, describe, picture):
-    """Text und Bilder für die Anfrage. describe(step) → Text, picture(step, n) → PIL-Bild oder None
+    """Text und Bilder für die Anfrage. describe(step) → Text, picture(step, n) → (PIL-Bild, Versatz) oder None
     (mit Schwärzungen – unverpixelte Bilder verlassen den Rechner nicht).
-    Gibt (Anweisung, Schrittliste als Text, [(Nummer, base64-JPEG)], {Nummer: Schritt}) zurück."""
-    numbered, n = {}, 0
+    Gibt (Anweisung, Schrittliste als Text, [(Nummer, base64-JPEG)], {Nummer: Schritt}) zurück;
+    numbered.frames[Nummer] = (Breite, Höhe, Versatz) des gezeigten Bildes, für die Koordinaten."""
+    numbered, n = _Numbered(), 0
     lines, images = [], []
     for s in steps:
         if s["kind"] == "section":
@@ -182,10 +200,12 @@ def payload(steps, lang, tone, describe, picture):
             info["flagged"] = True
         lines.append(json.dumps(info, ensure_ascii=False))
         try:
-            img = picture(s, n)
+            shot = picture(s, n)
         except Exception:
-            img = None
-        if img is not None:
+            shot = None
+        if shot is not None:
+            img, off = shot
+            numbered.frames[n] = (img.width, img.height, tuple(off))
             images.append((n, _jpeg(img)))
     text = INSTRUCTIONS.format(lang=LANG_NAMES.get(lang, "English"), tone=TONES.get(tone, TONES["formal"]))
     return text, "\n".join(lines), images, numbered
@@ -293,6 +313,34 @@ def suggestions(data, numbered):
             continue
         if s is not None and not s.get("suspect") and id(s) not in {id(numbered[n]) for n in merged}:
             out.append((s, "suspect", clean(u.get("reason")) or "–"))
+    frames = getattr(numbered, "frames", {})
+    for h in data.get("tools") or []:
+        try:
+            n = int(h.get("step"))
+            kind = h.get("tool")
+            w, hh, off = frames[n]
+            px = lambda x, y: [round(min(max(float(x), 0), 1000) / 1000 * w + off[0]),
+                               round(min(max(float(y), 0), 1000) / 1000 * hh + off[1])]
+            hint = {"t": kind, "src": "ai", "why": clean(h.get("reason"))[:120]}
+            if kind == "redact":
+                a, b = px(*h["box"][:2]), px(*h["box"][2:4])
+                hint["box"] = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
+                if hint["box"][2] - hint["box"][0] < 4 or hint["box"][3] - hint["box"][1] < 4:
+                    continue
+            elif kind in ("loupe", "text"):
+                hint["pt"] = px(h["x"], h["y"])
+                if kind == "text":
+                    hint["text"] = clean(h.get("text"))[:40]
+                    if not hint["text"]:
+                        continue
+            elif kind == "arrow":
+                tip = px(h["x"], h["y"])
+                hint["p2"], hint["p1"] = tip, [max(0, tip[0] - round(w * 0.08)), max(0, tip[1] - round(hh * 0.08))]
+            else:
+                continue
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError):
+            continue
+        out.append((numbered[n], "hint", hint))
     for t in data.get("texts") or []:
         try:
             s = numbered.get(int(t.get("step")))
