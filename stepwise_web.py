@@ -1191,11 +1191,31 @@ class Api:
                 sw.log(traceback.format_exc())
 
 
+def unblock_bundle():
+    """Entfernt die Download-Markierung (Mark of the Web) von den .NET-Dateien des Programmordners.
+
+    Wird die portable ZIP aus dem Internet geladen und mit dem Explorer entpackt, bekommt jede Datei
+    einen Zone.Identifier-Stream. .NET Framework lädt solche Assemblys nicht ("Failed to resolve
+    Python.Runtime.Loader.Initialize"), und das Fenster (pywebview über pythonnet) startet nicht."""
+    base = getattr(sys, "_MEIPASS", None)
+    if not sw.IS_WIN or not getattr(sys, "frozen", False) or not base:
+        return
+    for sub in ("pythonnet", "clr_loader", "webview"):
+        for root, _, names in os.walk(os.path.join(base, sub)):
+            for name in names:
+                if name.lower().endswith((".dll", ".exe")):
+                    try:
+                        os.remove(os.path.join(root, name) + ":Zone.Identifier")
+                    except OSError:
+                        pass                 # keine Markierung (der Normalfall) oder kein Schreibrecht
+
+
 def main(steps=(), path=None, library=None):
     """steps: fertige Schritte zum Vorladen, library: eigener Speicherort (beides demo.py).
     path: .stepwise-Datei, die gleich geöffnet wird (Doppelklick)."""
     import ctypes
     from ctypes import wintypes
+    unblock_bundle()
     import webview
 
     sw.user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
