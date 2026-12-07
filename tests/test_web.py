@@ -1,6 +1,7 @@
 """Controller der Web-Oberfläche mit nachgestelltem Rekorder."""
 import base64
 import io
+import json
 import os
 import re
 import sys
@@ -719,29 +720,39 @@ class Export(unittest.TestCase):
         self.assertEqual(len(list(embedded_images(onenote_data(xml)))), 1)  # Bild steckt in der Seite
 
     def test_onenote_via_powershell(self):
-        """Das Seiten-XML geht als Datei an PowerShell; Seiten-ID und Link kommen über die Ausgabe zurück."""
-        seen = {}
+        """Das Seiten-XML geht als Datei an PowerShell; das Ergebnis kommt als JSON-Datei zurück."""
+        seen, result = {}, {}
 
         def run(args, **kw):
-            with open(kw["env"]["STEPWISE_ONENOTE_XML"], encoding="utf-8") as f:
+            env = kw["env"]
+            with open(env["STEPWISE_ONENOTE_XML"], encoding="utf-8") as f:
                 seen["xml"] = f.read()
             seen["args"] = args
             seen["script"] = base64.b64decode(args[args.index("-EncodedCommand") + 1]).decode("utf-16-le")
-            return mock.Mock(returncode=0, stdout="{seite}\nonenote:///x.one#Seite\n", stderr="")
+            if result:
+                with open(env["STEPWISE_ONENOTE_OUT"], "w", encoding="utf-8-sig") as f:
+                    json.dump(result, f)
+            return mock.Mock(returncode=0 if result else 1, stdout="",
+                             stderr='#< CLIXML\r\n<Objs><S S="Error">Etwas &amp; ging schief_x000D__x000A_</S>'
+                                    '<S S="Error">Zeile 2_x000D__x000A_</S></Objs>')
 
-        with mock.patch.object(sw, "IS_WIN", True), mock.patch.object(sw.subprocess, "run", run):
-            self.assertEqual(sw.onenote_run("<one:Page ID='STEPWISE-NEUE-SEITE'/>"), ("{seite}", "onenote:///x.one#Seite"))
+        with mock.patch.object(sw, "IS_WIN", True), mock.patch.object(sw.subprocess, "run", run), \
+                mock.patch.object(sw, "log", lambda m: None):
+            result.update(page="{seite}", link="onenote:///Notizen.one#Größe", step="done", error="")
+            self.assertEqual(sw.onenote_run("<one:Page ID='STEPWISE-NEUE-SEITE'>Ä</one:Page>"),
+                             ("{seite}", "onenote:///Notizen.one#Größe"))
             self.assertIn("-NoProfile", seen["args"])
-            self.assertEqual(seen["xml"], "<one:Page ID='STEPWISE-NEUE-SEITE'/>")
+            self.assertEqual(seen["xml"], "<one:Page ID='STEPWISE-NEUE-SEITE'>Ä</one:Page>")
             self.assertIn("Replace('%s', $page)" % sw.ONENOTE_PAGE_TOKEN, seen["script"])
-            failed = mock.Mock(returncode=1, stdout="", stderr="\nAusnahme beim Aufrufen von CreateNewPage\n...")
-            with mock.patch.object(sw.subprocess, "run", lambda *a, **k: failed), \
-                    mock.patch.object(sw, "log", lambda m: None):
-                with self.assertRaisesRegex(RuntimeError, "^Ausnahme beim Aufrufen von CreateNewPage$"):
-                    sw.onenote_run("<x/>")
-                failed.returncode = 3
-                with self.assertRaises(sw.OneNoteUnavailable):
-                    sw.onenote_run("<x/>")
+            result.update(step="UpdatePageContent", error="Ausnahme von HRESULT: 0x80042001", hresult=0x80042001 - 2 ** 32)
+            with self.assertRaisesRegex(RuntimeError, r"^UpdatePageContent: XML ungültig – .*\(0x80042001\)$"):
+                sw.onenote_run("<x/>")
+            result.update(missing=True)
+            with self.assertRaises(sw.OneNoteUnavailable):
+                sw.onenote_run("<x/>")
+            result.clear()                                       # PowerShell selbst gescheitert
+            with self.assertRaisesRegex(RuntimeError, "^Etwas & ging schief$"):
+                sw.onenote_run("<x/>")
 
     def test_onenote_missing(self):
         def missing(xml):

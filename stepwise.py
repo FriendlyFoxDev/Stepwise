@@ -4573,22 +4573,41 @@ def onenote_page_xml(page_id, steps, title, lang, style, brand=None, doc=None):
 ONENOTE_PAGE_TOKEN = "STEPWISE-NEUE-SEITE"
 ONENOTE_PS = r"""
 $ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-try { $on = New-Object -ComObject OneNote.Application } catch { [Console]::Error.Write($_.Exception.Message); exit 3 }
-$section = ''
-try { $section = $on.Windows.CurrentWindow.CurrentSectionId } catch { }
-if (-not $section) {
-  $path = ''; $on.GetSpecialLocation(2, [ref]$path)
-  $section = ''; $on.OpenHierarchy($path, '', [ref]$section, 0)
+$ProgressPreference = 'SilentlyContinue'
+$r = @{ page = ''; link = ''; error = ''; hresult = 0; step = 'start' }
+try {
+  $r.step = 'start'
+  try { $on = New-Object -ComObject OneNote.Application } catch { $r.missing = $true; throw }
+  $section = ''
+  try { $section = $on.Windows.CurrentWindow.CurrentSectionId } catch { }
+  if (-not $section) {
+    $r.step = 'GetSpecialLocation'; $path = ''; $on.GetSpecialLocation(2, [ref]$path)
+    $r.step = 'OpenHierarchy'; $section = ''; $on.OpenHierarchy($path, '', [ref]$section, 0)
+  }
+  $r.step = 'CreateNewPage'; $page = ''; $on.CreateNewPage($section, [ref]$page, 0)
+  $r.page = $page
+  $r.step = 'UpdatePageContent'
+  $xml = [IO.File]::ReadAllText($env:STEPWISE_ONENOTE_XML, [Text.Encoding]::UTF8)
+  $on.UpdatePageContent($xml.Replace('STEPWISE-NEUE-SEITE', $page))
+  $link = ''
+  try { $on.GetHyperlinkToObject($page, '', [ref]$link); $r.link = $link } catch { }
+  try { $on.NavigateTo($page, '', $false) } catch { }
+  $r.step = 'done'
+} catch {
+  $e = $_.Exception
+  while ($e.InnerException) { $e = $e.InnerException }
+  $r.error = $e.Message
+  $r.hresult = $e.HResult
 }
-$page = ''; $on.CreateNewPage($section, [ref]$page, 0)
-$xml = [IO.File]::ReadAllText($env:STEPWISE_ONENOTE_XML, [Text.Encoding]::UTF8)
-$on.UpdatePageContent($xml.Replace('STEPWISE-NEUE-SEITE', $page))
-$link = ''
-try { $on.GetHyperlinkToObject($page, '', [ref]$link) } catch { }
-try { $on.NavigateTo($page, '', $false) } catch { }
-[Console]::Out.Write($page + "`n" + $link)
+[IO.File]::WriteAllText($env:STEPWISE_ONENOTE_OUT, (ConvertTo-Json $r -Compress), (New-Object Text.UTF8Encoding $false))
 """
+
+# Fehlercodes der OneNote-Schnittstelle, die bei einem Export vorkommen können
+ONENOTE_ERRORS = {0x80042000: "XML nicht wohlgeformt", 0x80042001: "XML ungültig",
+                  0x80042002: "Abschnitt konnte nicht angelegt werden", 0x80042003: "Abschnitt konnte nicht geöffnet werden",
+                  0x80042004: "Abschnitt existiert nicht", 0x80042005: "Seite existiert nicht",
+                  0x80042007: "Bild konnte nicht eingefügt werden", 0x8004200B: "Abschnitt ist schreibgeschützt",
+                  0x8004200C: "Seite ist schreibgeschützt"}
 
 
 def powershell_exe():
@@ -4597,38 +4616,55 @@ def powershell_exe():
     return exe if os.path.exists(exe) else "powershell.exe"
 
 
+def clixml_errors(text):
+    """Fehlertext aus der CLIXML-Ausgabe, die PowerShell bei umgeleitetem stderr schreibt."""
+    parts = re.findall(r'<S S="Error">(.*?)</S>', text or "", re.S)
+    if not parts:
+        return (text or "").strip()
+    msg = "".join(htmllib.unescape(p) for p in parts)
+    return re.sub(r"_x([0-9A-Fa-f]{4})_", lambda m: chr(int(m.group(1), 16)), msg).strip()
+
+
 def onenote_run(xml):
     """Legt mit der OneNote-Desktop-App eine neue Seite mit diesem Inhalt an. Gibt (Seiten-ID, Link) zurück.
-    Im XML steht ONENOTE_PAGE_TOKEN statt der Seiten-ID, die es erst in OneNote gibt."""
+    Im XML steht ONENOTE_PAGE_TOKEN statt der Seiten-ID, die es erst in OneNote gibt.
+    Hin und zurück geht alles über Dateien: kein Ärger mit Kodierung oder Länge der Kommandozeile."""
     if not IS_WIN:
         raise OneNoteUnavailable("OneNote")
     import tempfile
-    fd, xml_path = tempfile.mkstemp(suffix=".xml", prefix="stepwise-onenote-")
+    folder = tempfile.mkdtemp(prefix="stepwise-onenote-")
+    xml_path, out_path = os.path.join(folder, "seite.xml"), os.path.join(folder, "ergebnis.json")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with open(xml_path, "w", encoding="utf-8") as f:
             f.write(xml)
         script = base64.b64encode(ONENOTE_PS.encode("utf-16-le")).decode("ascii")
-        r = subprocess.run([powershell_exe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                            "-EncodedCommand", script], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=180,
-                           env=dict(os.environ, STEPWISE_ONENOTE_XML=xml_path),
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except FileNotFoundError as e:
-        raise OneNoteUnavailable(str(e)) from e
-    finally:
         try:
-            os.remove(xml_path)
-        except OSError:
-            pass
-    if r.returncode == 3:
-        log(r.stderr)
-        raise OneNoteUnavailable(r.stderr)
-    page, _, link = r.stdout.strip().partition("\n")
-    if r.returncode != 0 or not page.startswith("{"):
-        log(f"OneNote/PowerShell {r.returncode}: {r.stderr}")
-        lines = [l.strip() for l in r.stderr.splitlines() if l.strip()]
-        raise RuntimeError(lines[0] if lines else f"PowerShell {r.returncode}")
-    return page, link.strip()
+            r = subprocess.run([powershell_exe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                "-EncodedCommand", script], stdin=subprocess.DEVNULL, capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=180,
+                               env=dict(os.environ, STEPWISE_ONENOTE_XML=xml_path, STEPWISE_ONENOTE_OUT=out_path),
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except FileNotFoundError as e:
+            raise OneNoteUnavailable(str(e)) from e
+        try:
+            with open(out_path, encoding="utf-8-sig") as f:
+                res = json.load(f)
+        except (OSError, ValueError):
+            log(f"OneNote/PowerShell {r.returncode}: {r.stderr}")
+            raise RuntimeError(clixml_errors(r.stderr).splitlines()[0] if clixml_errors(r.stderr)
+                               else f"PowerShell {r.returncode}")
+    finally:
+        import shutil
+        shutil.rmtree(folder, ignore_errors=True)
+    if res.get("missing"):
+        log(f"OneNote fehlt: {res.get('error')}")
+        raise OneNoteUnavailable(res.get("error", ""))
+    if res.get("error") or res.get("step") != "done":
+        code = (res.get("hresult") or 0) & 0xFFFFFFFF
+        log(f"OneNote: {res}")
+        hint = ONENOTE_ERRORS.get(code)
+        raise RuntimeError(f"{res.get('step')}: {hint + ' – ' if hint else ''}{res.get('error')} (0x{code:08X})")
+    return res["page"], res.get("link") or ""
 
 
 def export_onenote(path, steps, title, lang, style, brand=None, doc=None):
