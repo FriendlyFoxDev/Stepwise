@@ -10,6 +10,7 @@ English, German and/or Romanian.
 
 The interface lives in stepwise_web.py:  python stepwise_web.py [project.stepwise]
 Make icon:    python stepwise.py --make-icon icon.ico
+Splash:       python stepwise.py --make-splash splash.png
 Version:      python stepwise.py --version
 
 License: MIT (see LICENSE). Code comments are in German.
@@ -1562,6 +1563,20 @@ def make_icon_file(path):
     make_icon_image(256).save(path, format="ICO",
                               sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48),
                                      (64, 64), (128, 128), (256, 256)])
+    return path
+
+
+def make_splash_file(path):
+    """Startbild der portablen EXE: erscheint sofort, während sie sich entpackt."""
+    from PIL import ImageFont
+    img = Image.new("RGB", (460, 260), (255, 255, 255))
+    icon = make_icon_image(256).resize((104, 104), Image.LANCZOS)
+    img.paste(icon, ((460 - 104) // 2, 46), icon)
+    fp = bold_font_path()
+    font = ImageFont.truetype(fp, 28) if fp else ImageFont.load_default(28)
+    d = ImageDraw.Draw(img)
+    d.text((230, 190), "Stepwise", fill=(31, 31, 35), font=font, anchor="mm")
+    img.save(path)
     return path
 
 
@@ -4570,46 +4585,35 @@ def onenote_page_xml(page_id, steps, title, lang, style, brand=None, doc=None):
 # Über PowerShell statt direkt über COM aus Python: Bei Microsoft 365 ist die OneNote-Typbibliothek oft
 # nur für 32 Bit registriert. Python (64 Bit) bekommt dann bei jedem Aufruf "Bibliothek nicht registriert",
 # auch über IDispatch. PowerShell kommt mit derselben Installation zurecht.
+#
+# Eine .one-Datei ist ein OneNote-Abschnitt. OneNote legt ihn in einem vorübergehenden Notizbuch an,
+# das danach wieder geschlossen wird: im Notizbuch-Bereich von OneNote bleibt nichts zurück.
 ONENOTE_PAGE_TOKEN = "STEPWISE-NEUE-SEITE"
 ONENOTE_PS = r"""
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$r = @{ page = ''; link = ''; error = ''; hresult = 0; step = 'start' }
+$r = @{ error = ''; hresult = 0; step = 'start' }
+$nb = ''
 try {
-  $r.step = 'start'
   try { $on = New-Object -ComObject OneNote.Application } catch { $r.missing = $true; throw }
-  # Ziel: der offene Abschnitt, sonst "Schnelle Notizen", sonst der erste beschreibbare Abschnitt
-  $section = ''
-  try { $section = $on.Windows.CurrentWindow.CurrentSectionId } catch { }
-  $r.step = 'GetHierarchy'
-  $h = ''; $on.GetHierarchy('', 3, [ref]$h)
-  $all = @(([xml]$h).SelectNodes("//*[local-name()='Section']") | Where-Object {
-    $_.isInRecycleBin -ne 'true' -and $_.isDeletedPages -ne 'true' -and $_.locked -ne 'true' -and $_.readOnly -ne 'true' })
-  if ($section -and -not ($all | Where-Object { $_.ID -eq $section })) { $section = '' }
-  if (-not $section) { $section = ($all | Where-Object { $_.isCurrentlyViewed -eq 'true' } | Select-Object -First 1).ID }
-  if (-not $section) {
-    try {
-      $path = ''; $on.GetSpecialLocation(1, [ref]$path)
-      $id = ''; $on.OpenHierarchy($path, '', [ref]$id, 0)
-      if ($all | Where-Object { $_.ID -eq $id }) { $section = $id }
-    } catch { }
-  }
-  if (-not $section) { $section = ($all | Select-Object -First 1).ID }
-  if (-not $section) { throw 'Kein beschreibbarer Abschnitt in OneNote gefunden.' }
-  $r.section = $section
+  $r.step = 'OpenHierarchy'
+  $on.OpenHierarchy($env:STEPWISE_ONENOTE_DIR, '', [ref]$nb, 1)                 # cftNotebook
+  $section = ''; $on.OpenHierarchy('Anleitung.one', $nb, [ref]$section, 3)       # cftSection
   $r.step = 'CreateNewPage'; $page = ''; $on.CreateNewPage($section, [ref]$page, 0)
-  $r.page = $page
   $r.step = 'UpdatePageContent'
   $xml = [IO.File]::ReadAllText($env:STEPWISE_ONENOTE_XML, [Text.Encoding]::UTF8)
   $on.UpdatePageContent($xml.Replace('STEPWISE-NEUE-SEITE', $page))
-  $link = ''
-  try { $on.GetHyperlinkToObject($page, '', [ref]$link); $r.link = $link } catch { }
+  $r.step = 'SyncHierarchy'; $on.SyncHierarchy($nb)
+  $r.step = 'CloseNotebook'
+  try { $on.CloseNotebook($nb) } catch { Start-Sleep -Milliseconds 800; $on.CloseNotebook($nb, $true) }
+  $nb = ''
   $r.step = 'done'
 } catch {
   $e = $_.Exception
   while ($e.InnerException) { $e = $e.InnerException }
   $r.error = $e.Message
   $r.hresult = $e.HResult
+  if ($nb) { try { $on.CloseNotebook($nb, $true) } catch { } }
 }
 [IO.File]::WriteAllText($env:STEPWISE_ONENOTE_OUT, (ConvertTo-Json $r -Compress), (New-Object Text.UTF8Encoding $false))
 """
@@ -4637,14 +4641,16 @@ def clixml_errors(text):
     return re.sub(r"_x([0-9A-Fa-f]{4})_", lambda m: chr(int(m.group(1), 16)), msg).strip()
 
 
-def onenote_run(xml):
-    """Legt mit der OneNote-Desktop-App eine neue Seite mit diesem Inhalt an. Gibt (Seiten-ID, Link) zurück.
+def onenote_run(xml, target):
+    """Schreibt mit der OneNote-Desktop-App eine .one-Datei mit einer Seite dieses Inhalts nach target.
     Im XML steht ONENOTE_PAGE_TOKEN statt der Seiten-ID, die es erst in OneNote gibt.
     Hin und zurück geht alles über Dateien: kein Ärger mit Kodierung oder Länge der Kommandozeile."""
     if not IS_WIN:
         raise OneNoteUnavailable("OneNote")
+    import shutil
     import tempfile
     folder = tempfile.mkdtemp(prefix="stepwise-onenote-")
+    nb_dir = os.path.join(folder, "Stepwise")
     xml_path, out_path = os.path.join(folder, "seite.xml"), os.path.join(folder, "ergebnis.json")
     try:
         with open(xml_path, "w", encoding="utf-8") as f:
@@ -4654,7 +4660,8 @@ def onenote_run(xml):
             r = subprocess.run([powershell_exe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                                 "-EncodedCommand", script], stdin=subprocess.DEVNULL, capture_output=True,
                                text=True, encoding="utf-8", errors="replace", timeout=180,
-                               env=dict(os.environ, STEPWISE_ONENOTE_XML=xml_path, STEPWISE_ONENOTE_OUT=out_path),
+                               env=dict(os.environ, STEPWISE_ONENOTE_XML=xml_path, STEPWISE_ONENOTE_OUT=out_path,
+                                        STEPWISE_ONENOTE_DIR=nb_dir),
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except FileNotFoundError as e:
             raise OneNoteUnavailable(str(e)) from e
@@ -4665,28 +4672,33 @@ def onenote_run(xml):
             log(f"OneNote/PowerShell {r.returncode}: {r.stderr}")
             raise RuntimeError(clixml_errors(r.stderr).splitlines()[0] if clixml_errors(r.stderr)
                                else f"PowerShell {r.returncode}")
+        if res.get("missing"):
+            log(f"OneNote fehlt: {res.get('error')}")
+            raise OneNoteUnavailable(res.get("error", ""))
+        if res.get("error") or res.get("step") != "done":
+            code = (res.get("hresult") or 0) & 0xFFFFFFFF
+            log(f"OneNote: {res}")
+            hint = ONENOTE_ERRORS.get(code)
+            raise RuntimeError(f"{res.get('step')}: {hint + ' – ' if hint else ''}{res.get('error')} (0x{code:08X})")
+        section = os.path.join(nb_dir, "Anleitung.one")
+        for _ in range(50):                  # OneNote schreibt die Datei beim Schließen fertig
+            if os.path.exists(section) and os.path.getsize(section) > 0:
+                break
+            time.sleep(0.2)
+        else:
+            raise RuntimeError("OneNote hat die Datei nicht geschrieben.")
+        shutil.copyfile(section, target)
     finally:
-        import shutil
         shutil.rmtree(folder, ignore_errors=True)
-    if res.get("missing"):
-        log(f"OneNote fehlt: {res.get('error')}")
-        raise OneNoteUnavailable(res.get("error", ""))
-    if res.get("error") or res.get("step") != "done":
-        code = (res.get("hresult") or 0) & 0xFFFFFFFF
-        log(f"OneNote: {res}")
-        hint = ONENOTE_ERRORS.get(code)
-        raise RuntimeError(f"{res.get('step')}: {hint + ' – ' if hint else ''}{res.get('error')} (0x{code:08X})")
-    return res["page"], res.get("link") or ""
 
 
 def export_onenote(path, steps, title, lang, style, brand=None, doc=None):
-    """Legt eine neue Seite in OneNote an. Schreibt keine Datei; gibt den onenote:-Link der Seite zurück."""
-    page, link = onenote_run(onenote_page_xml(ONENOTE_PAGE_TOKEN, steps, title, lang, style, brand, doc))
-    return link or f"onenote:{page}"
+    """OneNote-Abschnitt (.one) mit einer Seite: öffnet sich per Doppelklick in OneNote."""
+    onenote_run(onenote_page_xml(ONENOTE_PAGE_TOKEN, steps, title, lang, style, brand, doc), path)
 
 EXPORTERS = {"docx": export_docx, "pdf": export_pdf, "html": export_html,
              "pptx": export_pptx, "gif": export_gif, "md": export_md, "onenote": export_onenote}
-LINK_FORMATS = {"onenote"}      # schreiben keine Datei, sondern geben einen Link zurück
+FORMAT_EXT = {"onenote": "one"}   # Dateiendung, wo sie nicht dem Formatnamen entspricht
 
 
 def file_stem(title, lang):
@@ -4696,7 +4708,8 @@ def file_stem(title, lang):
 
 def export_targets(base, formats, langs):
     """[(Format, Sprache, Pfad)]; die Sprache steht nur bei mehreren Sprachen im Namen."""
-    return [(f, l, f"{base}_{LANG_SHORT[l]}.{f}" if len(langs) > 1 else f"{base}.{f}")
+    ext = lambda f: FORMAT_EXT.get(f, f)
+    return [(f, l, f"{base}_{LANG_SHORT[l]}.{ext(f)}" if len(langs) > 1 else f"{base}.{ext(f)}")
             for l in langs for f in formats]
 
 
@@ -4710,14 +4723,14 @@ def free_base(folder, name, formats, langs):
 
 
 def export_guide(base, formats, langs, title, steps, style, brand, doc):
-    """Schreibt alle Dateien. Gibt (geschriebene Pfade bzw. Links, [(Format, Fehlertext)]) zurück."""
+    """Schreibt alle Dateien. Gibt (geschriebene Pfade, [(Format, Fehlertext)]) zurück."""
     done, errors = [], []
     defaults = {DOC[l]["title_default"] for l in LANGS}
     for f, lang, target in export_targets(base, formats, langs):
         doc_title = DOC[lang]["title_default"] if (not title or title in defaults) else title
         try:
-            result = EXPORTERS[f](target, steps, doc_title, lang, style, brand, doc)
-            done.append(result if f in LINK_FORMATS else target)
+            EXPORTERS[f](target, steps, doc_title, lang, style, brand, doc)
+            done.append(target)
         except Exception as e:
             log(traceback.format_exc())
             errors.append((f, str(e)))
@@ -5498,6 +5511,11 @@ def main():
         path = sys.argv[i + 1] if len(sys.argv) > i + 1 else "icon.ico"
         make_icon_file(path)
         print("Icon geschrieben:", path)
+    elif "--make-splash" in sys.argv:
+        i = sys.argv.index("--make-splash")
+        path = sys.argv[i + 1] if len(sys.argv) > i + 1 else "splash.png"
+        make_splash_file(path)
+        print("Startbild geschrieben:", path)
     else:
         print("Start: python stepwise_web.py [anleitung.stepwise]")
 

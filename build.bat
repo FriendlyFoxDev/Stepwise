@@ -40,23 +40,22 @@ set "OCRFLAGS="
 echo  Creating icon ...
 "%VPY%" stepwise.py --make-icon icon.ico || goto :error
 
-echo  Building EXE (takes a minute or two) ...
-"%VPY%" -m PyInstaller --noconfirm --clean --windowed ^
-    --name Stepwise ^
-    --icon icon.ico ^
-    --add-data "web;web" ^
-    --collect-data docx ^
-    --collect-data pptx ^
-    --collect-all uiautomation ^
-    --hidden-import pynput.keyboard._win32 ^
-    --hidden-import pynput.mouse._win32 ^
-    --hidden-import comtypes.stream ^
-    %OCRFLAGS% ^
-    stepwise_web.py || goto :error
+echo  Creating splash screen ...
+"%VPY%" stepwise.py --make-splash splash.png || goto :error
+
+set PYIARGS=--noconfirm --clean --windowed --name Stepwise --icon icon.ico ^
+    --add-data "web;web" --collect-data docx --collect-data pptx --collect-all uiautomation ^
+    --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 ^
+    --hidden-import comtypes.stream %OCRFLAGS% stepwise_web.py
+
+echo  Building program folder for the installer (takes a minute or two) ...
+"%VPY%" -m PyInstaller %PYIARGS% || goto :error
+echo  Building portable EXE ...
+"%VPY%" -m PyInstaller --onefile --splash splash.png %PYIARGS% || goto :error
 
 echo.
 echo  ============================================
-echo   Done:  dist\Stepwise\Stepwise.exe  (whole folder = portable version)
+echo   Done:  dist\Stepwise.exe  (portable)
 echo  ============================================
 echo.
 
@@ -79,8 +78,8 @@ if not defined SIGNTOOL (
     set "SIGNARGS="
     goto :nosign
 )
-echo  Signing dist\Stepwise\Stepwise.exe ...
-"%SIGNTOOL%" sign %SIGNARGS% /fd SHA256 /tr %TSURL% /td SHA256 /d "Stepwise" dist\Stepwise\Stepwise.exe
+echo  Signing dist\Stepwise.exe and dist\Stepwise\Stepwise.exe ...
+"%SIGNTOOL%" sign %SIGNARGS% /fd SHA256 /tr %TSURL% /td SHA256 /d "Stepwise" dist\Stepwise.exe dist\Stepwise\Stepwise.exe
 if errorlevel 1 (
     echo  [Note] Signing failed - the EXE stays unsigned.
     set "SIGNARGS="

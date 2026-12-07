@@ -591,14 +591,9 @@ class Controller:
             self.exported, errors = sw.export_guide(
                 sw.free_base(self.folder, name, formats, langs), formats, langs, self.title,
                 self.guide.steps, style, self._brand(), self.guide.doc)
-        return {"files": [self._file_label(p) for p in self.exported], "folder": self.folder,
-                "hasFolder": any(not p.startswith("onenote:") for p in self.exported),
+        return {"files": [os.path.basename(p) for p in self.exported], "folder": self.folder,
                 "failed": [f"{sw.FORMAT_LABELS[f]}: {self.t(e)}" for f, e in errors]}
 
-    def _file_label(self, p):
-        """Dateiname – oder bei OneNote, wo keine Datei entsteht, wohin die Seite ging."""
-        return self.t("OneNote-Seite: {t}", t=self.title or "Stepwise") if p.startswith("onenote:") \
-            else os.path.basename(p)
 
     def save_file(self, path, title):
         """Anleitung als .stepwise-Datei zum Weitergeben. Ohne Papierkorb: er soll nicht unbemerkt mitgehen."""
@@ -635,8 +630,7 @@ class Controller:
             sw.open_path(self.exported[i])
 
     def open_folder(self):
-        files = [p for p in self.exported if not p.startswith("onenote:")]
-        folder = os.path.dirname(files[0]) if files else self.folder
+        folder = os.path.dirname(self.exported[0]) if self.exported else self.folder
         if folder and os.path.isdir(folder):
             sw.open_path(os.path.normpath(folder))
 
@@ -1191,6 +1185,15 @@ class Api:
                 sw.log(traceback.format_exc())
 
 
+def close_splash():
+    """Startbild der portablen EXE schließen, sobald das Fenster da ist (nur dort gibt es pyi_splash)."""
+    try:
+        import pyi_splash
+        pyi_splash.close()
+    except Exception:
+        pass
+
+
 def unblock_bundle():
     """Entfernt die Download-Markierung (Mark of the Web) von den .NET-Dateien des Programmordners.
 
@@ -1233,6 +1236,7 @@ def main(steps=(), path=None, library=None):
         api._c.stop()                    # kein Rückgabewert, False würde das Schließen verhindern
 
     api._main.events.closing += closing
+    api._main.events.shown += close_splash
     width = 520
     api._overlay = webview.create_window("Stepwise Aufnahme", os.path.join(WEB, "overlay.html"), js_api=api,
                                          width=width, height=60, frameless=True, on_top=True, hidden=True,
