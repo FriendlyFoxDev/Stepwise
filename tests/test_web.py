@@ -19,36 +19,17 @@ SETTINGS = dict(sw.default_settings(), ui_lang="de", auto_sensitive=False)
 
 
 class FakeOneNote:
-    """Stellt die COM-Schnittstelle der OneNote-Desktop-App nach und merkt sich die Seiten."""
+    """Stellt die OneNote-Desktop-App nach (anstelle von sw.onenote_run) und merkt sich die Seiten."""
     def __init__(self):
-        self.pages, self.shown = {}, []
+        self.pages = {}
 
-    @property
-    def Windows(self):
-        raise AttributeError("kein OneNote-Fenster offen")
-
-    def GetSpecialLocation(self, kind):
-        return r"C:\Notizbuch\Schnelle Notizen.one" if kind == 2 else None
-
-    def OpenHierarchy(self, path, parent, create):
-        return "{schnelle-notizen}"
-
-    def CreateNewPage(self, section, style):
-        page = "{seite-%d}" % (len(self.pages) + 1)
-        self.pages[page] = None
-        return page
-
-    def UpdatePageContent(self, xml, date, schema):
+    def __call__(self, xml):
         import xml.etree.ElementTree as ET
-        page = ET.fromstring(xml.encode("utf-8"))               # muss gültiges XML sein
-        assert page.get("ID") in self.pages and schema == 2, page.get("ID")
-        self.pages[page.get("ID")] = xml
-
-    def GetHyperlinkToObject(self, page, target):
-        return "onenote:///C:/Notizbuch/Schnelle%20Notizen.one#" + page
-
-    def NavigateTo(self, page, target, new_window):
-        self.shown.append(page)
+        page = "{seite-%d}" % (len(self.pages) + 1)
+        xml = xml.replace(sw.ONENOTE_PAGE_TOKEN, page)
+        assert ET.fromstring(xml.encode("utf-8")).get("ID") == page          # muss gültiges XML sein
+        self.pages[page] = xml
+        return page, "onenote:///C:/Notizbuch/Schnelle%20Notizen.one#" + page
 
 
 def onenote_data(xml):
@@ -503,7 +484,7 @@ class Redaction(unittest.TestCase):
                 folder = tempfile.mkdtemp(dir=self.tmp.name)
                 self.c.folder = folder
                 onenote = FakeOneNote()
-                with mock.patch.object(sw, "onenote_app", lambda: onenote):
+                with mock.patch.object(sw, "onenote_run", onenote):
                     self.assertEqual(self.c.export([fmt], ["de"], style, "T")["failed"], [])
                 images = [i for xml in onenote.pages.values() for i in embedded_images(onenote_data(xml))]
                 for root, _, names in os.walk(folder):
@@ -582,7 +563,7 @@ class CropAndShapes(unittest.TestCase):
                     self.c.folder = folder
                     onenote = FakeOneNote()
                     with mock.patch.object(sw, "legend_items", wraps=sw.legend_items) as asked, \
-                            mock.patch.object(sw, "onenote_app", lambda: onenote):
+                            mock.patch.object(sw, "onenote_run", onenote):
                         sw._DOC_IMG_CACHE.clear()
                         self.assertEqual(self.c.export([fmt], [lang], style, "T")["failed"], [])
                     self.assertTrue(asked.called, (fmt, style))
@@ -705,7 +686,7 @@ class Export(unittest.TestCase):
     def test_all_formats_styles_and_languages(self):
         onenote = FakeOneNote()
         for style in ("simple", "modern", "premium"):
-            with mock.patch.object(sw, "onenote_app", lambda: onenote):
+            with mock.patch.object(sw, "onenote_run", onenote):
                 r = self.c.export(list(sw.FORMATS), list(sw.LANGS), style, "Test: A/B")
             self.assertEqual(r["failed"], [], style)
             self.assertEqual(len(r["files"]), len(sw.FORMATS) * len(sw.LANGS))
@@ -721,7 +702,7 @@ class Export(unittest.TestCase):
         self.c.guide.doc["intro"] = "Erst <das> & dann ]]> das"
         self.c.guide.doc["qm"] = {"docno": "QM-7"}
         self.c.guide.add_section(0, "Speichern")
-        with mock.patch.object(sw, "onenote_app", lambda: onenote), \
+        with mock.patch.object(sw, "onenote_run", onenote), \
                 mock.patch.object(sw, "open_path") as opened:
             r = self.c.export(["onenote", "md"], ["de"], "modern", "Ablage & Co")
             self.assertEqual(r["failed"], [])
@@ -731,48 +712,46 @@ class Export(unittest.TestCase):
             self.c.open_folder()
             opened.assert_called_with(self.tmp.name)
         xml = onenote.pages["{seite-1}"]
-        self.assertEqual(onenote.shown, ["{seite-1}"])                      # OneNote zeigt die neue Seite
         self.assertIn("<![CDATA[Ablage &amp; Co]]>", xml)
         self.assertIn("Erst &lt;das&gt; &amp; dann ]]&gt; das", xml)        # CDATA bleibt heil
         for text in ("Speichern", "QM-7", "1. Drücken Sie", "[Strg]", "Erstellt mit"):
             self.assertIn(text, xml)
         self.assertEqual(len(list(embedded_images(onenote_data(xml)))), 1)  # Bild steckt in der Seite
 
-    def test_onenote_late_binding(self):
-        """Ohne Typbibliothek: Methoden per Name, [out]-Parameter als BSTR-Referenz an der richtigen Stelle."""
-        import ctypes
-        calls = []
+    def test_onenote_via_powershell(self):
+        """Das Seiten-XML geht als Datei an PowerShell; Seiten-ID und Link kommen über die Ausgabe zurück."""
+        seen = {}
 
-        class Disp:
-            def GetIDsOfNames(self, name):
-                return [name]
+        def run(args, **kw):
+            with open(kw["env"]["STEPWISE_ONENOTE_XML"], encoding="utf-8") as f:
+                seen["xml"] = f.read()
+            seen["args"] = args
+            seen["script"] = base64.b64decode(args[args.index("-EncodedCommand") + 1]).decode("utf-16-le")
+            return mock.Mock(returncode=0, stdout="{seite}\nonenote:///x.one#Seite\n", stderr="")
 
-            def _invoke(self, name, kind, lcid, *args):
-                calls.append((name, kind, [type(a).__name__ for a in args]))
-                for a in args:
-                    if type(a).__name__ == "CArgObject":
-                        a._obj.value = name + "-id"
-
-        fake = type(sys)("comtypes")
-        fake.BSTR = ctypes.c_wchar_p
-        with mock.patch.dict(sys.modules, {"comtypes": fake}):
-            app = sw.OneNoteDispatch(Disp())
-            self.assertEqual(app.OpenHierarchy("pfad", "", 0), "OpenHierarchy-id")
-            self.assertEqual(app.CreateNewPage("{s}", 0), "CreateNewPage-id")
-            self.assertIsNone(app.UpdatePageContent("<xml/>", 0, 2))
-        self.assertEqual(calls[0], ("OpenHierarchy", 1, ["str", "str", "CArgObject", "int"]))
-        self.assertEqual(calls[1], ("CreateNewPage", 1, ["str", "CArgObject", "int"]))
-        self.assertEqual(calls[2], ("UpdatePageContent", 1, ["str"]))
+        with mock.patch.object(sw, "IS_WIN", True), mock.patch.object(sw.subprocess, "run", run):
+            self.assertEqual(sw.onenote_run("<one:Page ID='STEPWISE-NEUE-SEITE'/>"), ("{seite}", "onenote:///x.one#Seite"))
+            self.assertIn("-NoProfile", seen["args"])
+            self.assertEqual(seen["xml"], "<one:Page ID='STEPWISE-NEUE-SEITE'/>")
+            self.assertIn("Replace('%s', $page)" % sw.ONENOTE_PAGE_TOKEN, seen["script"])
+            failed = mock.Mock(returncode=1, stdout="", stderr="\nAusnahme beim Aufrufen von CreateNewPage\n...")
+            with mock.patch.object(sw.subprocess, "run", lambda *a, **k: failed), \
+                    mock.patch.object(sw, "log", lambda m: None):
+                with self.assertRaisesRegex(RuntimeError, "^Ausnahme beim Aufrufen von CreateNewPage$"):
+                    sw.onenote_run("<x/>")
+                failed.returncode = 3
+                with self.assertRaises(sw.OneNoteUnavailable):
+                    sw.onenote_run("<x/>")
 
     def test_onenote_missing(self):
-        def missing():
+        def missing(xml):
             raise sw.OneNoteUnavailable("Klasse nicht registriert")
-        with mock.patch.object(sw, "onenote_app", missing):
+        with mock.patch.object(sw, "onenote_run", missing):
             r = self.c.export(["onenote"], ["de"], "modern", "")
         self.assertEqual(r["files"], [])
         self.assertEqual(r["failed"], ["OneNote: " + sw.ONENOTE_MISSING])
         self.c.s["ui_lang"] = "en"
-        with mock.patch.object(sw, "onenote_app", missing):
+        with mock.patch.object(sw, "onenote_run", missing):
             self.assertIn("desktop app", self.c.export(["onenote"], ["de"], "modern", "")["failed"][0])
 
     def test_selection_is_remembered(self):

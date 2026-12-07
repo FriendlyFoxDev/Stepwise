@@ -4567,95 +4567,74 @@ def onenote_page_xml(page_id, steps, title, lang, style, brand=None, doc=None):
             f"<one:Outline><one:OEChildren>{''.join(body)}</one:OEChildren></one:Outline></one:Page>")
 
 
-class OneNoteDispatch:
-    """OneNote über reines IDispatch (Late Binding), ohne die Typbibliothek von OneNote.
-
-    Bei vielen Microsoft-365-Installationen ist diese Typbibliothek kaputt registriert
-    ("Bibliothek nicht registriert", TYPE_E_LIBNOTREGISTERED). Early Binding über comtypes
-    scheitert dann, IDispatch dagegen funktioniert (so macht es auch PowerShell).
-    [out]-Parameter werden als BSTR-Referenz übergeben."""
-
-    def __init__(self, disp):
-        self._d = disp
-
-    def _call(self, name, *args, kind=1):           # 1 = DISPATCH_METHOD, 2 = DISPATCH_PROPERTYGET
-        from comtypes import BSTR
-        out = None
-        params = []
-        for a in args:
-            if a is OneNoteDispatch.OUT:
-                out = BSTR()
-                params.append(ctypes.byref(out))
-            else:
-                params.append(a)
-        result = self._d._invoke(self._d.GetIDsOfNames(name)[0], kind, 0, *params)
-        return out.value if out is not None else result
-
-    OUT = object()
-
-    @property
-    def Windows(self):
-        return self._call("Windows", kind=2)
-
-    def GetSpecialLocation(self, kind):
-        return self._call("GetSpecialLocation", kind, self.OUT)
-
-    def OpenHierarchy(self, path, relative, create):
-        return self._call("OpenHierarchy", path, relative, self.OUT, create)
-
-    def CreateNewPage(self, section, style):
-        return self._call("CreateNewPage", section, self.OUT, style)
-
-    def UpdatePageContent(self, xml, date, schema):
-        return self._call("UpdatePageContent", xml)  # Datum und Schema: Standardwerte (xs2013)
-
-    def GetHyperlinkToObject(self, page, target):
-        return self._call("GetHyperlinkToObject", page, target, self.OUT)
-
-    def NavigateTo(self, page, target, new_window):
-        return self._call("NavigateTo", page, target, bool(new_window))
+# Über PowerShell statt direkt über COM aus Python: Bei Microsoft 365 ist die OneNote-Typbibliothek oft
+# nur für 32 Bit registriert. Python (64 Bit) bekommt dann bei jedem Aufruf "Bibliothek nicht registriert",
+# auch über IDispatch. PowerShell kommt mit derselben Installation zurecht.
+ONENOTE_PAGE_TOKEN = "STEPWISE-NEUE-SEITE"
+ONENOTE_PS = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+try { $on = New-Object -ComObject OneNote.Application } catch { [Console]::Error.Write($_.Exception.Message); exit 3 }
+$section = ''
+try { $section = $on.Windows.CurrentWindow.CurrentSectionId } catch { }
+if (-not $section) {
+  $path = ''; $on.GetSpecialLocation(2, [ref]$path)
+  $section = ''; $on.OpenHierarchy($path, '', [ref]$section, 0)
+}
+$page = ''; $on.CreateNewPage($section, [ref]$page, 0)
+$xml = [IO.File]::ReadAllText($env:STEPWISE_ONENOTE_XML, [Text.Encoding]::UTF8)
+$on.UpdatePageContent($xml.Replace('STEPWISE-NEUE-SEITE', $page))
+$link = ''
+try { $on.GetHyperlinkToObject($page, '', [ref]$link) } catch { }
+try { $on.NavigateTo($page, '', $false) } catch { }
+[Console]::Out.Write($page + "`n" + $link)
+"""
 
 
-def onenote_app():
-    """Die laufende (oder neu gestartete) OneNote-Desktop-App über COM."""
+def powershell_exe():
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0",
+                       "powershell.exe")
+    return exe if os.path.exists(exe) else "powershell.exe"
+
+
+def onenote_run(xml):
+    """Legt mit der OneNote-Desktop-App eine neue Seite mit diesem Inhalt an. Gibt (Seiten-ID, Link) zurück.
+    Im XML steht ONENOTE_PAGE_TOKEN statt der Seiten-ID, die es erst in OneNote gibt."""
     if not IS_WIN:
         raise OneNoteUnavailable("OneNote")
+    import tempfile
+    fd, xml_path = tempfile.mkstemp(suffix=".xml", prefix="stepwise-onenote-")
     try:
-        import comtypes.client
-        from comtypes.automation import IDispatch
-        return OneNoteDispatch(comtypes.client.CreateObject("OneNote.Application", interface=IDispatch))
-    except Exception as e:
-        log(traceback.format_exc())
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(xml)
+        script = base64.b64encode(ONENOTE_PS.encode("utf-16-le")).decode("ascii")
+        r = subprocess.run([powershell_exe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                            "-EncodedCommand", script], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180,
+                           env=dict(os.environ, STEPWISE_ONENOTE_XML=xml_path),
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except FileNotFoundError as e:
         raise OneNoteUnavailable(str(e)) from e
-
-
-def onenote_section(app):
-    """Abschnitt, der gerade in OneNote offen ist – sonst „Schnelle Notizen“."""
-    try:
-        sid = app.Windows.CurrentWindow.CurrentSectionId
-        if sid:
-            return sid
-    except Exception:
-        pass
-    path = app.GetSpecialLocation(2)                    # slUnfiledNotesSection
-    return app.OpenHierarchy(path, "", 0)               # cftNone
+    finally:
+        try:
+            os.remove(xml_path)
+        except OSError:
+            pass
+    if r.returncode == 3:
+        log(r.stderr)
+        raise OneNoteUnavailable(r.stderr)
+    page, _, link = r.stdout.strip().partition("\n")
+    if r.returncode != 0 or not page.startswith("{"):
+        log(f"OneNote/PowerShell {r.returncode}: {r.stderr}")
+        lines = [l.strip() for l in r.stderr.splitlines() if l.strip()]
+        raise RuntimeError(lines[0] if lines else f"PowerShell {r.returncode}")
+    return page, link.strip()
 
 
 def export_onenote(path, steps, title, lang, style, brand=None, doc=None):
     """Legt eine neue Seite in OneNote an. Schreibt keine Datei; gibt den onenote:-Link der Seite zurück."""
-    app = onenote_app()
-    page = app.CreateNewPage(onenote_section(app), 0)  # npsDefault
-    app.UpdatePageContent(onenote_page_xml(page, steps, title, lang, style, brand, doc), 0, 2)  # xs2013
-    try:
-        link = app.GetHyperlinkToObject(page, "")
-    except Exception:
-        link = ""
-    try:
-        app.NavigateTo(page, "", False)
-    except Exception:
-        log(traceback.format_exc())
+    page, link = onenote_run(onenote_page_xml(ONENOTE_PAGE_TOKEN, steps, title, lang, style, brand, doc))
     return link or f"onenote:{page}"
-
 
 EXPORTERS = {"docx": export_docx, "pdf": export_pdf, "html": export_html,
              "pptx": export_pptx, "gif": export_gif, "md": export_md, "onenote": export_onenote}
