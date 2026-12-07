@@ -26,10 +26,21 @@ jobs:
       - name: Build EXE
         run: |
           python stepwise.py --make-icon icon.ico
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Stepwise --icon icon.ico `
-            --add-data "web;web" --collect-data docx --collect-data pptx --collect-all uiautomation `
-            --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 `
-            --hidden-import comtypes.stream --collect-all winrt stepwise_web.py
+          python stepwise.py --make-splash splash.png
+          $common = @("--noconfirm", "--clean", "--windowed", "--name", "Stepwise", "--icon", "icon.ico",
+            "--add-data", "web;web", "--collect-data", "docx", "--collect-data", "pptx", "--collect-all", "uiautomation",
+            "--hidden-import", "pynput.keyboard._win32", "--hidden-import", "pynput.mouse._win32",
+            "--hidden-import", "comtypes.stream", "--collect-all", "winrt", "stepwise_web.py")
+          # Ordner-Version für den Installer (startet am schnellsten)
+          python -m PyInstaller @common
+          # Portable Einzeldatei mit Startbild, während sie sich entpackt
+          python -m PyInstaller --onefile --splash splash.png @common
+      - name: Size report
+        run: |
+          Get-ChildItem dist\Stepwise\_internal -Directory | ForEach-Object {
+            [pscustomobject]@{ MB = [math]::Round((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB, 1); Name = $_.Name }
+          } | Sort-Object MB -Descending | Select-Object -First 15 | Format-Table -AutoSize
+          Get-Item dist\Stepwise.exe | Select-Object Name, @{n='MB'; e={[math]::Round($_.Length / 1MB, 1)}}
       - name: Build installer
         run: |
           $ver = python stepwise.py --version

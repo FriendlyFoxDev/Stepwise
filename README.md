@@ -80,7 +80,7 @@ You tidy up the result right on the picture and export a clean, well-designed gu
 | **PowerPoint** | training – one 16:9 slide per step, details in the speaker notes |
 | **GIF** | a quick animated walkthrough to drop into Teams, Slack or an email |
 | **Markdown** | wikis, Confluence, GitHub/GitLab, Azure DevOps (images go into a folder next to it) |
-| **OneNote** | team notebooks – a new page with all steps and pictures, in the section that is open in OneNote (otherwise in Quick Notes); needs the OneNote desktop app |
+| **OneNote** | a OneNote section file (`.one`) with the whole guide on one page – double-click opens it in OneNote, where you can move it into any notebook; needs the OneNote desktop app |
 
 - Three styles:
   - **Simple:** a plain document.
@@ -102,8 +102,8 @@ You tidy up the result right on the picture and export a clean, well-designed gu
 
 Pre-built files are attached to each [release](../../releases):
 
-- `Stepwise-Setup-x.y.z.exe`: Windows installer. Needs no admin rights, adds a Start menu entry and opens `.stepwise` files on double-click.
-- `Stepwise.exe`: portable single file, no installation needed.
+- `Stepwise-Setup-x.y.z.exe` (**recommended**): Windows installer. Needs no admin rights, adds a Start menu entry, opens `.stepwise` files on double-click and starts fastest.
+- `Stepwise.exe`: portable single file, no installation needed. Starts a little slower because it unpacks itself first.
 
 > **Windows 10/11 only.** The window uses the Microsoft Edge WebView2 runtime, which Windows 11 already includes.
 
@@ -123,7 +123,7 @@ The recording shortcuts can be changed under **Settings → Hotkeys**. They are 
 ## Build it yourself
 
 1. Install [Python](https://www.python.org) 3.10–3.13 and tick *“Add python.exe to PATH”*.
-2. Double-click **`build.bat`**. After a minute or two you get **`dist\Stepwise.exe`**, a single file with icon.
+2. Double-click **`build.bat`**. After a few minutes you get **`dist\Stepwise.exe`**, a portable single file with icon (and the folder `dist\Stepwise` the installer is built from).
 3. Optional extras:
    - With [Inno Setup 6](https://jrsoftware.org/isdl.php) installed, the script also builds **`dist\Stepwise-Setup-<version>.exe`**.
    - **Code signing:** set `STEPWISE_SIGN_THUMB=<certificate thumbprint>` or `STEPWISE_SIGN_PFX=<file.pfx>` (plus `STEPWISE_SIGN_PASS`) before running `build.bat`. The EXE and the installer are then signed with `signtool`.

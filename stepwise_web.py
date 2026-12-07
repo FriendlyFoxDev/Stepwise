@@ -591,13 +591,9 @@ class Controller:
             self.exported, errors = sw.export_guide(
                 sw.free_base(self.folder, name, formats, langs), formats, langs, self.title,
                 self.guide.steps, style, self._brand(), self.guide.doc)
-        return {"files": [self._file_label(p) for p in self.exported], "folder": self.folder,
+        return {"files": [os.path.basename(p) for p in self.exported], "folder": self.folder,
                 "failed": [f"{sw.FORMAT_LABELS[f]}: {self.t(e)}" for f, e in errors]}
 
-    def _file_label(self, p):
-        """Dateiname – oder bei OneNote, wo keine Datei entsteht, wohin die Seite ging."""
-        return self.t("OneNote-Seite: {t}", t=self.title or "Stepwise") if p.startswith("onenote:") \
-            else os.path.basename(p)
 
     def save_file(self, path, title):
         """Anleitung als .stepwise-Datei zum Weitergeben. Ohne Papierkorb: er soll nicht unbemerkt mitgehen."""
@@ -634,9 +630,9 @@ class Controller:
             sw.open_path(self.exported[i])
 
     def open_folder(self):
-        files = [p for p in self.exported if not p.startswith("onenote:")]
-        if files:
-            sw.open_path(os.path.dirname(files[0]))
+        folder = os.path.dirname(self.exported[0]) if self.exported else self.folder
+        if folder and os.path.isdir(folder):
+            sw.open_path(os.path.normpath(folder))
 
     # ── Lupe, Klickmarke, Schwärzen, Zuschneiden, Markierungen ──
     @staticmethod
@@ -1189,11 +1185,40 @@ class Api:
                 sw.log(traceback.format_exc())
 
 
+def close_splash():
+    """Startbild der portablen EXE schließen, sobald das Fenster da ist (nur dort gibt es pyi_splash)."""
+    try:
+        import pyi_splash
+        pyi_splash.close()
+    except Exception:
+        pass
+
+
+def unblock_bundle():
+    """Entfernt die Download-Markierung (Mark of the Web) von den .NET-Dateien des Programmordners.
+
+    Wird die portable ZIP aus dem Internet geladen und mit dem Explorer entpackt, bekommt jede Datei
+    einen Zone.Identifier-Stream. .NET Framework lädt solche Assemblys nicht ("Failed to resolve
+    Python.Runtime.Loader.Initialize"), und das Fenster (pywebview über pythonnet) startet nicht."""
+    base = getattr(sys, "_MEIPASS", None)
+    if not sw.IS_WIN or not getattr(sys, "frozen", False) or not base:
+        return
+    for sub in ("pythonnet", "clr_loader", "webview"):
+        for root, _, names in os.walk(os.path.join(base, sub)):
+            for name in names:
+                if name.lower().endswith((".dll", ".exe")):
+                    try:
+                        os.remove(os.path.join(root, name) + ":Zone.Identifier")
+                    except OSError:
+                        pass                 # keine Markierung (der Normalfall) oder kein Schreibrecht
+
+
 def main(steps=(), path=None, library=None):
     """steps: fertige Schritte zum Vorladen, library: eigener Speicherort (beides demo.py).
     path: .stepwise-Datei, die gleich geöffnet wird (Doppelklick)."""
     import ctypes
     from ctypes import wintypes
+    unblock_bundle()
     import webview
 
     sw.user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -1211,6 +1236,7 @@ def main(steps=(), path=None, library=None):
         api._c.stop()                    # kein Rückgabewert, False würde das Schließen verhindern
 
     api._main.events.closing += closing
+    api._main.events.shown += close_splash
     width = 520
     api._overlay = webview.create_window("Stepwise Aufnahme", os.path.join(WEB, "overlay.html"), js_api=api,
                                          width=width, height=60, frameless=True, on_top=True, hidden=True,
