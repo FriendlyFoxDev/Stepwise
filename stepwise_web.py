@@ -523,6 +523,13 @@ class Controller:
     def merge(self, keep, other):
         return self._edit(keep, lambda: self.guide.merge(keep, other, self.s["ui_lang"]))
 
+    def settle(self, i, remove):
+        """Wahrscheinlich überflüssigen Schritt i (oder alle, i = None) entfernen oder behalten."""
+        with self._lock:
+            if not self.recording and self.guide.settle(i, remove):
+                self.save()
+            return self.view()
+
     def undo(self):
         with self._lock:
             if not self.recording and self.guide.undo():
@@ -900,6 +907,7 @@ class Controller:
                 "zoomed": bool(s.get("zoom")), "canAutoZoom": not section and bool(self._auto_zoom(s)),
                 "shapes": [{"t": x["t"], "text": x.get("text", ""), "label": x.get("label") or {}}
                            for x in s.get("shapes") or []],
+                "suspect": s.get("suspect"),
                 "ownStyle": s.get("click_style"), "color": marks["mark_color"], "plain": marks["mark_plain"],
                 "loupe": {"zoom": lp[1], "shape": own.get("shape", "circle"), "click": bool(own.get("click")),
                           "beam": own.get("beam", sw.LOUPE_BEAM)} if lp else None}
@@ -968,6 +976,9 @@ class Api:
 
     def merge(self, keep, other):
         return self._c.merge(int(keep), int(other))
+
+    def settle(self, i, remove):
+        return self._c.settle(None if i is None else int(i), bool(remove))
 
     def undo(self):
         return self._c.undo()

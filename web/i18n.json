@@ -179,10 +179,6 @@
   "Recycle bin",
   "Coș de reciclare"
  ],
- "Beim Aufnehmen aussortiert: Klicks ohne erkennbares Ziel und doppelte Klicks.": [
-  "Sorted out while recording: clicks without a target and repeated clicks.",
-  "Eliminate la înregistrare: clicuri fără țintă și clicuri repetate."
- ],
  "Wieder als Schritt in die Anleitung nehmen.": [
   "Put it back into the guide as a step.",
   "Pune-l înapoi în ghid ca pas."
@@ -846,5 +842,65 @@
  "OneNote wurde nicht gefunden. Dafür muss die OneNote-Desktop-App installiert sein.": [
   "OneNote was not found. This needs the OneNote desktop app to be installed.",
   "OneNote nu a fost găsit. Pentru aceasta trebuie instalată aplicația desktop OneNote."
+ ],
+ "In den Papierkorb gelegt": [
+  "Moved to the bin",
+  "Mutat în coș"
+ ],
+ "Klick ins Leere: kein Knopf und kein Feld getroffen.": [
+  "Click on empty space: no button or field was hit.",
+  "Clic în gol: nu a fost atins niciun buton sau câmp."
+ ],
+ "Nach diesem Klick hat sich im Bild nichts verändert.": [
+  "Nothing changed on screen after this click.",
+  "După acest clic nu s-a schimbat nimic pe ecran."
+ ],
+ "Gleich danach mit Esc oder Strg + Z abgebrochen.": [
+  "Cancelled right after with Esc or Ctrl + Z.",
+  "Anulat imediat cu Esc sau Ctrl + Z."
+ ],
+ "Das geöffnete Fenster wurde gleich wieder geschlossen.": [
+  "The window that opened was closed again right away.",
+  "Fereastra deschisă a fost închisă imediat."
+ ],
+ "In den Papierkorb legen. Von dort lässt er sich zurückholen.": [
+  "Move to the bin. You can bring it back from there.",
+  "Mută în coș. De acolo îl puteți recupera."
+ ],
+ "Der Schritt ist richtig und bleibt in der Anleitung.": [
+  "The step is correct and stays in the guide.",
+  "Pasul este corect și rămâne în ghid."
+ ],
+ "Behalten": [
+  "Keep",
+  "Păstrează"
+ ],
+ "{n} Schritte wahrscheinlich überflüssig": [
+  "{n} steps probably unnecessary",
+  "{n} pași probabil inutili"
+ ],
+ "Alle ausgegrauten Schritte in den Papierkorb legen.": [
+  "Move all greyed-out steps to the bin.",
+  "Mută în coș toți pașii estompați."
+ ],
+ "Alle entfernen": [
+  "Remove all",
+  "Elimină tot"
+ ],
+ "Alle ausgegrauten Schritte behalten.": [
+  "Keep all greyed-out steps.",
+  "Păstrează toți pașii estompați."
+ ],
+ "Alle behalten": [
+  "Keep all",
+  "Păstrează tot"
+ ],
+ "Wahrscheinlich überflüssig": [
+  "Probably unnecessary",
+  "Probabil inutil"
+ ],
+ "Doppelte Klicks aus der Aufnahme und Schritte, die Sie entfernt haben.": [
+  "Repeated clicks from the recording and steps you removed.",
+  "Clicuri repetate din înregistrare și pași eliminați de dvs."
  ]
 }

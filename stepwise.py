@@ -68,9 +68,10 @@ LANG_NAMES = {"de": "Deutsch", "en": "English", "ro": "Română"}
 LANG_SHORT = {"de": "DE", "en": "EN", "ro": "RO"}
 MODIFIERS = ("ctrl", "alt", "shift", "win")
 HOTKEYS = ("hotkey_stop", "hotkey_pause", "hotkey_note", "hotkey_shot")
-AUTO_KEYS = ("merge_keys", "merge_clicks", "merge_menus", "auto_clean", "auto_redact_pw", "auto_sensitive",
+AUTO_KEYS = ("merge_keys", "merge_clicks", "merge_typing", "merge_menus", "auto_clean", "auto_redact_pw", "auto_sensitive",
              "auto_zoom", "keys_no_image", "auto_title")
-AUTO_LABELS = {"merge_keys": "s_merge_keys", "merge_clicks": "s_merge_clicks", "auto_clean": "s_auto_clean",
+AUTO_LABELS = {"merge_keys": "s_merge_keys", "merge_clicks": "s_merge_clicks", "merge_typing": "s_merge_typing",
+               "auto_clean": "s_auto_clean",
                "auto_redact_pw": "s_auto_pw", "keys_no_image": "s_keys_noimg", "merge_menus": "s_merge_menus",
                "auto_sensitive": "s_auto_sens", "auto_zoom": "s_auto_zoom", "auto_title": "s_auto_title"}
 KEY_SHOT_DELAY = 0.6         # Sekunden nach einem Tastendruck, bis der Screenshot gemacht wird
@@ -78,6 +79,7 @@ BROWSERS = {"chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe",
             "iexplore.exe", "arc.exe"}
 PROJECT_EXT = ".stepwise"
 DRAG_THRESHOLD = 12          # Pixel, ab denen ein Klick als Ziehen gilt
+STILL_DELAY = 1.0            # Sekunden nach einem Klick, bis geprüft wird, ob sich im Bild etwas getan hat
 CAPTURE_MODES = ("window", "screen", "click")
 CROP_MARGIN = 20             # Rand um das Fenster beim Zuschnitt (Pixel)
 CLICK_AREA = (960, 600)      # Ausschnitt „Bereich um den Klick“ bei 1080p, skaliert mit der Auflösung
@@ -152,8 +154,10 @@ UI = {
         s_merge_keys_sub='„… eingegeben und mit [Enter] bestätigt“ statt zwei Schritten.',
         s_merge_clicks='Klick ins Feld mit der Eingabe zusammenfassen',
         s_merge_clicks_sub='Der Klick zum Aktivieren eines Feldes wird kein eigener Schritt.',
-        s_auto_clean='Leerlauf-Klicks aussortieren',
-        s_auto_clean_sub='Klicks ohne erkennbares Ziel und Wiederholungen landen im Papierkorb.',
+        s_auto_clean='Fehlklicks erkennen',
+        s_auto_clean_sub='Doppelte Klicks werden zusammengefasst. Klicks ins Leere, ohne sichtbare Wirkung oder gleich wieder abgebrochen erscheinen ausgegraut – Sie entscheiden mit einem Klick.',
+        s_merge_typing='Eingaben im selben Feld zusammenfassen',
+        s_merge_typing_sub='Wer zwischendurch ins Feld klickt und weitertippt, bekommt trotzdem nur einen Schritt „Geben Sie … ein“.',
         s_auto_pw='Passwortfelder im Bild schwärzen',
         s_auto_pw_sub='Das Feld wird im Screenshot automatisch unkenntlich gemacht.',
         s_keys_noimg='Tastenschritte ohne Bild',
@@ -330,8 +334,10 @@ UI = {
         s_merge_keys_sub='“… typed and confirmed with [Enter]” instead of two steps.',
         s_merge_clicks='Merge click into field with the input',
         s_merge_clicks_sub='The click that activates a field is not a separate step.',
-        s_auto_clean='Filter idle clicks',
-        s_auto_clean_sub='Clicks without a recognizable target and repeats go to the bin.',
+        s_auto_clean='Detect misclicks',
+        s_auto_clean_sub='Repeated clicks are combined. Clicks on empty space, without visible effect or cancelled right away are greyed out – you decide with one click.',
+        s_merge_typing='Combine input in the same field',
+        s_merge_typing_sub='Clicking into the field and typing on still gives one step “Type …”.',
         s_auto_pw='Black out password fields in images',
         s_auto_pw_sub='The field is made unreadable in the screenshot automatically.',
         s_keys_noimg='Key steps without image',
@@ -508,8 +514,10 @@ UI = {
         s_merge_keys_sub='„… introdus și confirmat cu [Enter]” în loc de doi pași.',
         s_merge_clicks='Combină clicul în câmp cu textul',
         s_merge_clicks_sub='Clicul de activare a câmpului nu devine pas separat.',
-        s_auto_clean='Elimină clicurile inutile',
-        s_auto_clean_sub='Clicurile fără țintă și repetările ajung în coș.',
+        s_auto_clean='Detectează clicurile greșite',
+        s_auto_clean_sub='Clicurile repetate sunt combinate. Clicurile în gol, fără efect vizibil sau anulate imediat apar estompate – decideți cu un clic.',
+        s_merge_typing='Combină textul din același câmp',
+        s_merge_typing_sub='Dacă dați clic în câmp și continuați să tastați, rămâne un singur pas „Introduceți …”.',
         s_auto_pw='Înnegrește câmpurile de parolă',
         s_auto_pw_sub='Câmpul devine ilizibil automat în captură.',
         s_keys_noimg='Pași de taste fără imagine',
@@ -941,7 +949,7 @@ def default_settings():
         "doc_style": "modern",
         "hotkey_stop": "ctrl+shift+f12", "hotkey_pause": "ctrl+shift+f11", "hotkey_note": "ctrl+shift+f10",
         "hotkey_shot": "ctrl+shift+f9",
-        "merge_keys": True, "merge_clicks": True, "auto_clean": True, "auto_redact_pw": True,
+        "merge_keys": True, "merge_clicks": True, "merge_typing": True, "auto_clean": True, "auto_redact_pw": True,
         "keys_no_image": True, "merge_menus": True, "auto_sensitive": True, "auto_zoom": True, "auto_title": True,
         "click_style": "ring", "mark_color": "", "mark_plain": False, "desc_tone": "formal",
         "hide_mode": "minimize", "record_text": True, "all_monitors": False, "sounds": True,
@@ -2668,23 +2676,114 @@ def find_sensitive(lines):
     return [b for b in boxes if not any(inside(b, o) for o in boxes)]
 
 
+def _same_field(a, b):
+    """Gehören zwei Eingaben zum selben Feld? (gleiches Fenster und gleiches oder überlappendes Element)"""
+    if (a.get("win") or {}).get("hwnd") != (b.get("win") or {}).get("hwnd"):
+        return False
+    ea, eb = a.get("el") or {}, b.get("el") or {}
+    if not ea and not eb:
+        return True
+    ra, rb = ea.get("rect"), eb.get("rect")
+    if ra and rb and ra[0] < rb[2] and rb[0] < ra[2] and ra[1] < rb[3] and rb[1] < ra[3]:
+        return True
+    return bool(ea.get("name") or ea.get("type")) and (ea.get("name"), ea.get("type")) == (eb.get("name"), eb.get("type"))
+
+
+def merge_typing(steps, gap=30):
+    """Aufeinanderfolgende Eingaben im selben Feld zu einem Schritt machen – etwa wenn zwischendurch
+    ins Feld geklickt wurde. Text und Anzahl werden verbunden, Bild und Bestätigung kommen von der letzten."""
+    out = []
+    for s in steps:
+        prev = out[-1] if out else None
+        if (prev is not None and s["kind"] == "type" and prev["kind"] == "type" and not prev.get("confirm")
+                and not s.get("custom") and not prev.get("custom") and s["t"] - prev.get("_t", prev["t"]) < gap
+                and _same_field(prev, s)):
+            m = dict(s, t=prev["t"], n=prev.get("n", 0) + s.get("n", 0))
+            if prev.get("password") or s.get("password"):
+                m["password"] = True
+                m.pop("text", None)
+            elif prev.get("text") is None or s.get("text") is None:
+                m["text"] = None
+            else:
+                m["text"] = prev["text"] + s["text"]
+            out[-1] = m
+            continue
+        out.append(s)
+    return out
+
+
 def clean_steps(steps):
-    """Leerlauf-Klicks aussortieren: Klicks ohne erkennbares Ziel (nur zum Aktivieren eines Fensters)
-    und direkte Wiederholungen desselben Klicks. Doppelklicks, Rechtsklicks usw. bleiben immer.
-    Gibt (behaltene Schritte, aussortierte Schritte) zurück."""
+    """Direkte Wiederholungen desselben Klicks zusammenfassen: Die Wiederholung kommt in den Papierkorb.
+    Doppelklicks, Rechtsklicks usw. bleiben immer. Gibt (behaltene Schritte, aussortierte Schritte) zurück."""
     kept, trash = [], []
     for i, s in enumerate(steps):
         if s["kind"] == "click" and not s.get("custom") and not s.get("opens"):
             win = s.get("win") or {}
-            no_target = target_phrase(s.get("el"), "de") is None and win.get("kind") == "window"
             prev = kept[-1] if kept else None
-            repeat = (prev is not None and prev["kind"] == "click" and prev.get("el") == s.get("el")
-                      and (prev.get("win") or {}).get("hwnd") == win.get("hwnd") and s["t"] - prev.get("_t", 0) < 3)
-            if no_target or repeat:
+            same_spot = (s.get("el") == prev.get("el") if s.get("el") or prev.get("el")
+                         else abs(s.get("x", 0) - prev.get("x", 0)) <= 5 and abs(s.get("y", 0) - prev.get("y", 0)) <= 5) \
+                if prev is not None else False
+            if (prev is not None and prev["kind"] == "click" and same_spot
+                    and (prev.get("win") or {}).get("hwnd") == win.get("hwnd") and s["t"] - prev.get("_t", 0) < 3):
                 trash.append(dict(s, _orig=i))
                 continue
         kept.append(s)
     return kept, trash
+
+
+CLICK_KINDS = ("click", "double", "right", "middle")
+UNDO_KEYS = (["esc"], ["ctrl", "z"])
+CLOSE_NAMES = {"schließen", "abbrechen", "close", "cancel", "închide", "închidere", "anulare", "revocare"}
+SUSPECT_REASONS = ("empty", "still", "undone", "closed")
+
+
+def _closes(step):
+    """Schließt dieser Schritt ein Fenster? (Schließen/Abbrechen-Knopf, Alt+F4 oder Esc)"""
+    if step["kind"] == "key":
+        return step.get("keys") in (["alt", "f4"], ["esc"])
+    el = step.get("el") or {}
+    return step["kind"] == "click" and el.get("type") == "Button" and (el.get("name") or "").strip().lower() in CLOSE_NAMES
+
+
+def find_suspects(steps):
+    """Wahrscheinlich überflüssige Schritte markieren (step["suspect"] = Grund), nicht löschen:
+    empty  – Klick ins Leere (kein erkennbares Ziel),
+    still  – Klick, nach dem sich im Bild nichts verändert hat (der Rekorder setzt step["still"]),
+    undone – Klick, auf den sofort Esc oder Strg+Z folgt (beide Schritte),
+    closed – Klick, der ein Fenster öffnet, das gleich wieder geschlossen wird (beide Schritte).
+    Gibt die Anzahl markierter Schritte zurück."""
+    seen = set()
+    for i, s in enumerate(steps):
+        hwnd = (s.get("win") or {}).get("hwnd")
+        nxt = steps[i + 1] if i + 1 < len(steps) else None
+        if s["kind"] not in CLICK_KINDS or s.get("custom") or s.get("opens") or s.get("suspect"):
+            seen.add(hwnd)
+            continue
+        win = s.get("win") or {}
+        soon = nxt is not None and not nxt.get("custom") and nxt["t"] - s.get("_t", s["t"]) < 4
+        if soon and nxt["kind"] == "key" and nxt.get("keys") in UNDO_KEYS and nxt.get("count", 1) == 1:
+            s["suspect"] = nxt["suspect"] = "undone"
+        elif (soon and _closes(nxt) and (nxt.get("win") or {}).get("hwnd") not in seen | {hwnd, None}):
+            s["suspect"] = nxt["suspect"] = "closed"
+        elif s["kind"] == "click" and target_phrase(s.get("el"), "de") is None and win.get("kind") == "window":
+            s["suspect"] = "empty"
+        elif s["kind"] == "click" and s.get("still") and not (
+                nxt is not None and nxt["kind"] in ("key", "type") and (nxt.get("win") or {}).get("hwnd") == hwnd
+                and nxt["t"] - s.get("_t", s["t"]) < 5):
+            s["suspect"] = "still"      # Ausnahme: Klick ins Feld, dann Strg+V o. Ä. – der Klick setzt den Fokus
+        seen.add(hwnd)
+    return sum(1 for s in steps if s.get("suspect"))
+
+
+def screen_changed(before, after, box=None, threshold=40):
+    """Hat sich zwischen zwei Bildschirmfotos sichtbar etwas verändert? box = Ausschnitt (l, t, r, b).
+    Ein blinkender Textcursor allein zählt nicht (weniger als threshold Pixel)."""
+    if before.size != after.size:
+        return True
+    if box:
+        before, after = before.crop(box), after.crop(box)
+    diff = ImageChops.difference(before.convert("L"), after.convert("L")).point(lambda v: 255 if v > 28 else 0)
+    return diff.histogram()[255] >= threshold
 
 
 def step_details(step, lang):
@@ -4657,6 +4756,7 @@ class Recorder:
     Die Hook-Callbacks legen nur Ereignisse in eine Queue (Windows entfernt Hooks,
     die zu lange brauchen). Alles Aufwendige passiert im Worker-Thread.
     """
+    _after = None                  # Klick, bei dem noch geprüft wird, ob sich im Bild etwas tut
 
     def __init__(self, settings, ui_queue, steps=None):
         self.s = settings
@@ -4778,6 +4878,7 @@ class Recorder:
         self.auto = auto
         handlers = {"mouse": self._handle_mouse, "key": self._handle_key, "scroll": self._handle_scroll,
                     "note_shot": self._handle_note_shot, "note": self._handle_note, "shot": self._handle_shot}
+        handlers = {k: self._after_first(f) for k, f in handlers.items()}
         try:
             with auto.UIAutomationInitializerInThread(), mss.mss() as sct:
                 self.sct = sct
@@ -4788,6 +4889,7 @@ class Recorder:
                         self._idle()
                         continue
                     if ev is None:
+                        self._check_after()
                         self._flush_key()
                         self._flush_scroll()
                         self._flush_typing()
@@ -4949,6 +5051,7 @@ class Recorder:
                 self._pending = None
                 return
             img, off = self._grab(x, y)          # Screenshot zuerst – so nah wie möglich am Klick
+            self._check_after(img, off)          # zugleich das „Danach“ des vorigen Klicks
             el = self._element_at(x, y)
             if self.mode == "window":
                 region = self._window_region(win)
@@ -4992,6 +5095,9 @@ class Recorder:
         if (kind == "click" and lc and lc["kind"] == "click" and p["t"] - lc["_press"] <= self.dbl_time
                 and abs(p["x"] - lc["x"]) <= 5 and abs(p["y"] - lc["y"]) <= 5):
             lc["kind"] = "double"
+            lc.pop("still", None)
+            if self._after and self._after["step"] is lc:
+                self._after = None
             self._last_click = None
             # beobachten, ob der Doppelklick ein Programm/Fenster öffnet
             self._dbl_watch = dict(step=lc, t=t, hwnd=(lc.get("win") or {}).get("hwnd"))
@@ -5004,6 +5110,33 @@ class Recorder:
                     img=encode_jpeg(img))
         self._add(step)
         self._last_click = step if kind == "click" else None
+        if kind == "click" and self.s.get("auto_clean", True):
+            self._after = dict(step=step, img=p["img"], off=p["off"], region=region, due=t + STILL_DELAY)
+
+    def _after_first(self, handler):
+        """Vor jedem anderen Ereignis erst prüfen, ob der letzte Klick etwas bewirkt hat (Maus macht das selbst)."""
+        def run(*args):
+            if handler != self._handle_mouse:
+                self._check_after()
+            return handler(*args)
+        return run
+
+    def _check_after(self, img=None, off=None):
+        """Hat sich nach dem Klick im Bild etwas verändert? Wenn nicht: step["still"] (→ find_suspects)."""
+        a, self._after = self._after, None
+        if not a or a["step"]["kind"] != "click":
+            return
+        try:
+            if img is None or off != a["off"] or img.size != a["img"].size:
+                img, off = self._grab(a["step"]["x"], a["step"]["y"])
+            box = None
+            if a["region"]:
+                l, t, r, b = rect_intersect(a["region"], self._mon_rect(img, off)) or self._mon_rect(img, off)
+                box = (l - off[0], t - off[1], r - off[0], b - off[1])
+            if off == a["off"] and not screen_changed(a["img"], img, box):
+                a["step"]["still"] = True
+        except Exception:
+            log(traceback.format_exc())
 
     def _check_dbl(self, now):
         """Nach einem Doppelklick: Hat sich ein neues Fenster geöffnet? Dann „öffnet …“ ergänzen."""
@@ -5141,6 +5274,8 @@ class Recorder:
     def _idle(self):
         now = time.time()
         self._check_dbl(now)
+        if self._after and now >= self._after["due"]:
+            self._check_after()
         if self._pkey and now >= self._pkey["due"]:
             self._flush_key()
         if self._scroll and now - self._scroll["last"] > 0.9:
@@ -5281,11 +5416,16 @@ class Guide:
             self.steps = recorded[:start]
         if settings.get("merge_menus", True):     # „Datei › Speichern unter“ als ein Schritt
             new = merge_menus(new)
-        if settings.get("auto_clean", True):      # Leerlauf-Klicks dieser Aufnahme in den Papierkorb
+        if settings.get("merge_typing", True):    # mehrere Eingaben im selben Feld als ein Schritt
+            new = merge_typing(new)
+        if settings.get("auto_clean", True):      # wiederholte Klicks in den Papierkorb, Fehlklicks markieren
             new, trash = clean_steps(new)
             for t_ in trash:
                 t_["_orig"] += start
             self.trash += trash
+            find_suspects(new)
+        for s in new:
+            s.pop("still", None)
         if insert and not new:          # nichts aufgenommen: der zu ersetzende Schritt bleibt
             return new
         if insert:
@@ -5337,6 +5477,21 @@ class Guide:
             step["custom"] = {l: joined(l) for l in LANGS}
         self.steps[at:at + 2] = [step]
         return at
+
+    def settle(self, i, remove):
+        """Wahrscheinlich überflüssige Schritte erledigen: Nummer i oder alle markierten (i = None).
+        remove = in den Papierkorb (zurückholbar), sonst behalten. Gibt die Anzahl erledigter Schritte zurück."""
+        idx = [j for j, s in enumerate(self.steps) if s.get("suspect") and (i is None or j == i)]
+        if not idx:
+            return 0
+        self.snapshot()
+        if remove:
+            self.trash += [dict({k: v for k, v in self.steps[j].items() if k != "suspect"}, _orig=j) for j in idx]
+            self.steps = [s for j, s in enumerate(self.steps) if j not in idx]
+        else:
+            for j in idx:
+                self.steps[j].pop("suspect")
+        return len(idx)
 
     def restore_trash(self, items):
         self.snapshot()
