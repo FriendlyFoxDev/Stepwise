@@ -823,9 +823,9 @@
   "The preview could not be created.",
   "Previzualizarea nu a putut fi creată."
  ],
- "Word, PowerPoint und Markdown sehen etwas anders aus als diese Vorschau.": [
-  "Word, PowerPoint and Markdown look somewhat different from this preview.",
-  "Word, PowerPoint și Markdown arată puțin diferit față de această previzualizare."
+ "Word, PowerPoint, Markdown und OneNote sehen etwas anders aus als diese Vorschau.": [
+  "Word, PowerPoint, Markdown and OneNote look somewhat different from this preview.",
+  "Word, PowerPoint, Markdown și OneNote arată puțin diferit față de această previzualizare."
  ],
  "Gespeichert": [
   "Saved",
@@ -838,5 +838,13 @@
  "Für Kollegen zum Weiterbearbeiten. Die Datei enthält die ursprünglichen Bildschirmfotos: Geschwärztes lässt sich darin wieder aufdecken.": [
   "For colleagues to keep editing. The file contains the original screenshots: blacked-out areas can be uncovered in it.",
   "Pentru colegi, ca să continue editarea. Fișierul conține capturile originale: zonele înnegrite pot fi dezvăluite."
+ ],
+ "OneNote-Seite: {t}": [
+  "OneNote page: {t}",
+  "Pagină OneNote: {t}"
+ ],
+ "OneNote wurde nicht gefunden. Dafür muss die OneNote-Desktop-App installiert sein.": [
+  "OneNote was not found. This needs the OneNote desktop app to be installed.",
+  "OneNote nu a fost găsit. Pentru aceasta trebuie instalată aplicația desktop OneNote."
  ]
 }

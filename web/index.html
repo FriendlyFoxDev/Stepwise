@@ -868,7 +868,7 @@ function paintPreview(){
       ...Object.entries(PREVIEWS).map(([k,name])=>tab(name,k==fmt,()=>prev.fmt=k)),
       el('span',{className:'gap'}),
       ...(langs.length>1?langs.map(o=>tab(o[1],o[0]==prevLang(),()=>prev.lang=o[0])):[])),
-    other?el('div',{className:'note'},tr('Word, PowerPoint und Markdown sehen etwas anders aus als diese Vorschau.')):'',
+    other?el('div',{className:'note'},tr('Word, PowerPoint, Markdown und OneNote sehen etwas anders aus als diese Vorschau.')):'',
     content);
 }
 function chips(legend,list,type,changed){

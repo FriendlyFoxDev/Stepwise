@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Word · PDF · HTML · PowerPoint · animated GIF · Markdown &nbsp;|&nbsp; English · Deutsch · Română
+  Word · PDF · HTML · PowerPoint · animated GIF · Markdown · OneNote &nbsp;|&nbsp; English · Deutsch · Română
 </p>
 
 <p align="center">
@@ -80,6 +80,7 @@ You tidy up the result right on the picture and export a clean, well-designed gu
 | **PowerPoint** | training – one 16:9 slide per step, details in the speaker notes |
 | **GIF** | a quick animated walkthrough to drop into Teams, Slack or an email |
 | **Markdown** | wikis, Confluence, GitHub/GitLab, Azure DevOps (images go into a folder next to it) |
+| **OneNote** | team notebooks – a new page with all steps and pictures, in the section that is open in OneNote (otherwise in Quick Notes); needs the OneNote desktop app |
 
 - Three styles:
   - **Simple:** a plain document.
