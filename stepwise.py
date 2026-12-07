@@ -958,6 +958,7 @@ def default_settings():
         "brand_color": DEFAULT_BRAND, "logo": "",
         "appearance": "system", "last_dir": documents_dir(),
         "export_dir": "", "central_file": "",
+        "ai_provider": "off", "ai_model": "", "ai_base_url": "", "ai_auto": False,
     }
 
 
@@ -1003,6 +1004,11 @@ def load_settings():
         hex_to_rgb(s["brand_color"])
     except Exception:
         s["brand_color"] = DEFAULT_BRAND
+    if s.get("ai_provider") not in ("off", "gemini", "claude", "openai", "compatible"):
+        s["ai_provider"] = "off"
+    for k in ("ai_model", "ai_base_url"):
+        s[k] = str(s.get(k) or "").strip()[:300]
+    s["ai_auto"] = bool(s.get("ai_auto"))
     if s.get("logo") and not os.path.exists(str(s.get("logo"))):
         s["logo"] = ""
     return s
@@ -5491,7 +5497,62 @@ class Guide:
         else:
             for j in idx:
                 self.steps[j].pop("suspect")
+                self.steps[j].pop("ai_reason", None)
         return len(idx)
+
+    AI_KEYS = ("ai_merge", "ai_text", "ai_reason")
+
+    def add_ai(self, found):
+        """Vorschläge der KI eintragen [(Schritt, Feld, Wert)]; alte KI-Vorschläge fallen weg.
+        Schritte, die es inzwischen nicht mehr gibt, werden übergangen. Gibt die Anzahl zurück."""
+        self.snapshot()
+        for s in self.steps:
+            for k in self.AI_KEYS:
+                s.pop(k, None)
+            if s.get("suspect") == "ai":
+                s.pop("suspect")
+        live, n = {id(s) for s in self.steps}, 0
+        for step, field, value in found:
+            if id(step) not in live:
+                continue
+            if field == "suspect":
+                step["suspect"], step["ai_reason"] = "ai", value
+            elif field == "ai_merge":
+                at = next(i for i, s in enumerate(self.steps) if s is step)
+                if [id(s) for s in self.steps[at:at + value["count"]]] != value["ids"]:
+                    continue
+                step["ai_merge"] = {"count": value["count"], "text": value["text"]}
+            else:
+                step[field] = value
+            n += 1
+        if n:
+            self.saved = False
+        else:
+            self.undo_stack.pop()
+        return n
+
+    def take_ai(self, i, field, accept, lang):
+        """KI-Vorschlag an Schritt i übernehmen oder verwerfen. field: ai_text oder ai_merge."""
+        s = self.steps[i] if 0 <= i < len(self.steps) else None
+        if not s or field not in ("ai_text", "ai_merge") or not s.get(field):
+            return False
+        self.snapshot()
+        value = s.pop(field)
+        if not accept:
+            return True
+        if field == "ai_text":
+            self.set_text(i, value, lang)
+            return True
+        group = self.steps[i:i + value["count"]]
+        step = dict(group[-1])                 # das letzte Bild zeigt das Ergebnis (z. B. den Menüeintrag)
+        for k in ("suspect", *self.AI_KEYS):
+            step.pop(k, None)
+        if step["kind"] == "note":
+            step["note"] = value["text"]
+        else:
+            step["custom"] = {lang: value["text"]}
+        self.steps[i:i + value["count"]] = [step]
+        return True
 
     def restore_trash(self, items):
         self.snapshot()

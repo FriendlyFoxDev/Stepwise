@@ -17,16 +17,19 @@ import traceback
 import uuid
 
 import stepwise as sw          # zuerst: setzt die DPI-Einstellung, bevor ein Fenster entsteht
+import stepwise_ai as ai
 from PIL import Image, ImageDraw
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 with open(os.path.join(WEB, "i18n.json"), encoding="utf-8") as _f:
     I18N = json.load(_f)                 # {deutscher Text: [englisch, rumänisch]}
 
-BOOL_SETTINGS = ("record_text", "all_monitors", "record_scroll", "show_overlay", "sounds", "mark_plain") + sw.AUTO_KEYS
+BOOL_SETTINGS = ("record_text", "all_monitors", "record_scroll", "show_overlay", "sounds", "mark_plain",
+                 "ai_auto") + sw.AUTO_KEYS
 CHOICES = {"ui_lang": sw.LANGS, "appearance": ("system", "light", "dark"), "hide_mode": ("minimize", "hide"),
            "capture_mode": sw.CAPTURE_MODES, "desc_tone": ("formal", "informal", "protocol"),
-           "click_style": sw.CLICK_STYLES, "loupe_mode": ("all", "off")}
+           "click_style": sw.CLICK_STYLES, "loupe_mode": ("all", "off"), "ai_provider": ai.PROVIDER_CHOICES}
+TEXT_SETTINGS = ("ai_model", "ai_base_url")
 RANGES = {"loupe_zoom": (1.5, 5.0), "loupe_size": (0.2, 0.6)}
 # Texte der Einstellungsseite, die es schon dreisprachig in stepwise.py gibt
 SETTING_TEXTS = ("s_title tab_general tab_rec tab_auto tab_docs tab_store s_lang_hdr s_ui_lang s_look_hdr s_appearance "
@@ -75,6 +78,8 @@ class Controller:
         self._recorder_cls = recorder_cls
         self._lock = threading.RLock()
         self._scan = None                    # laufende Suche nach sensiblen Daten
+        self._ai = None                      # laufende KI-Prüfung
+        self.ai_error, self.ai_found = None, None
         self.folder = os.path.expandvars(os.path.expanduser(settings.get("export_dir") or "")) \
             or settings.get("last_dir") or sw.documents_dir()
         self.exported = []
@@ -113,11 +118,14 @@ class Controller:
                 preview = data_url(Image.open(logo).convert("RGBA"), (240, 80))
             except Exception:
                 sw.log(traceback.format_exc())
-        return {"values": {k: s[k] for k in (*BOOL_SETTINGS, *CHOICES, *RANGES, "brand_color", "mark_color",
+        return {"values": {k: s[k] for k in (*BOOL_SETTINGS, *CHOICES, *RANGES, *TEXT_SETTINGS, "brand_color", "mark_color",
                                              "export_dir", "central_file")},
                 "hotkeys": [[k, " + ".join(sw.hotkey_parts(s[k], lang))] for k in sw.HOTKEYS],
                 "autoKeys": [[k, sw.AUTO_LABELS[k]] for k in sw.AUTO_KEYS],
                 "logo": preview, "locked": central["keys"] if central else [],
+                "ai": {"providers": [[k, v["name"], v["model"], v["url"] if not v["key"] else ""]
+                                     for k, v in ai.PROVIDERS.items()],
+                       "keySet": bool(ai.get_key(s.get("ai_provider"))), "ready": bool(ai.config(s))},
                 "centralPath": central["path"] if central else "",
                 "langs": [[l, sw.LANG_NAMES[l]] for l in sw.LANGS],
                 "T": {k: sw.UI[lang].get(k, k) for k in SETTING_TEXTS}, "error": error}
@@ -150,6 +158,8 @@ class Controller:
                 value = value or sw.DEFAULT_BRAND
             elif key == "mark_color" and (value == "" or sw.valid_color(value)):
                 value = sw.valid_color(value)
+            elif key in TEXT_SETTINGS and isinstance(value, str) and len(value) <= 300:
+                value = value.strip()
             elif key in ("export_dir", "central_file", "logo") and value == "":
                 pass                                  # Pfade nur über die Dateiauswahl, hier nur leeren
             else:
@@ -383,7 +393,61 @@ class Controller:
             self._mark_unscanned(new)
             self.save()
         self._scan_pending()
+        if new and self.s.get("ai_auto") and ai.config(self.s):
+            self.ai_review()
         return True
+
+    # ── KI (optional) ──
+    def set_ai_key(self, key):
+        """API-Schlüssel des eingestellten Anbieters sicher ablegen (leer = entfernen)."""
+        with self._lock:
+            provider = self.s.get("ai_provider")
+            if self.recording or provider not in ai.PROVIDERS:
+                return self.settings_view()
+            try:
+                ai.set_key(provider, str(key).strip())
+            except ai.AiError as e:
+                return self.settings_view(str(e))
+            return self.settings_view()
+
+    def test_ai(self):
+        try:
+            ai.test_connection(self.s)
+        except ai.AiError as e:
+            return self.settings_view(self.t("KI-Verbindung fehlgeschlagen: {e}", e=str(e)))
+        view = self.settings_view()
+        view["aiOk"] = True
+        return view
+
+    def ai_review(self):
+        """KI-Prüfung im Hintergrund starten. Die Oberfläche erfährt das Ergebnis über on_change()."""
+        with self._lock:
+            if self.recording or (self._ai and self._ai.is_alive()) or not self.guide.steps:
+                return self.view()
+            self.ai_error, self.ai_found = None, None
+            steps = list(self.guide.steps)
+            self._ai = threading.Thread(target=self._ai_run, args=(steps,), daemon=True)
+            self._ai.start()
+            return self.view()
+
+    def _ai_run(self, steps):
+        lang, brand = self.s["ui_lang"], self._brand()
+        try:
+            found = ai.review(self.s, steps, lang, self.s.get("desc_tone"), lambda st: sw.describe(st, lang),
+                              lambda st, n: sw.compose(st, "simple", brand, n)[0])
+        except ai.AiError as e:
+            self.ai_error = str(e)
+        except Exception as e:
+            sw.log(traceback.format_exc())
+            self.ai_error = f"{type(e).__name__}: {e}"
+        else:
+            with self._lock:
+                self.ai_found = self.guide.add_ai(found) if not self.recording else 0
+                self.save()
+        self.on_change()
+
+    def take_ai(self, i, field, accept):
+        return self._edit(i, lambda: self.guide.take_ai(i, field, accept, self.s["ui_lang"]))
 
     # „unscanned“ wird mitgespeichert: Wird Stepwise vor der Suche beendet, läuft sie beim Öffnen nach.
     def _mark_unscanned(self, steps):
@@ -907,7 +971,8 @@ class Controller:
                 "zoomed": bool(s.get("zoom")), "canAutoZoom": not section and bool(self._auto_zoom(s)),
                 "shapes": [{"t": x["t"], "text": x.get("text", ""), "label": x.get("label") or {}}
                            for x in s.get("shapes") or []],
-                "suspect": s.get("suspect"),
+                "suspect": s.get("suspect"), "aiReason": s.get("ai_reason"),
+                "aiText": s.get("ai_text"), "aiMerge": s.get("ai_merge"),
                 "ownStyle": s.get("click_style"), "color": marks["mark_color"], "plain": marks["mark_plain"],
                 "loupe": {"zoom": lp[1], "shape": own.get("shape", "circle"), "click": bool(own.get("click")),
                           "beam": own.get("beam", sw.LOUPE_BEAM)} if lp else None}
@@ -929,6 +994,9 @@ class Controller:
                     "qmFields": [[k, sw.DOC[lang]["qm_" + k]] for k in sw.QM_FIELDS],
                     "id": self.gid, "saveError": self.save_error,
                     "focus": self.focus,
+                    "ai": {"ready": bool(ai.config(self.s)), "busy": bool(self._ai and self._ai.is_alive()),
+                           "error": self.ai_error, "found": self.ai_found,
+                           "provider": ai.PROVIDERS.get(self.s.get("ai_provider"), {}).get("name", "")},
                     "trash": [] if self.recorder else [self._trash_view(t) for t in self.guide.trash],
                     "stopKey": " + ".join(sw.hotkey_parts(self.s["hotkey_stop"], self.s["ui_lang"])),
                     "canUndo": not self.recorder and bool(self.guide.undo_stack),
@@ -979,6 +1047,18 @@ class Api:
 
     def settle(self, i, remove):
         return self._c.settle(None if i is None else int(i), bool(remove))
+
+    def take_ai(self, i, field, accept):
+        return self._c.take_ai(int(i), str(field), bool(accept))
+
+    def ai_review(self):
+        return self._c.ai_review()
+
+    def set_ai_key(self, key):
+        return self._c.set_ai_key(str(key))
+
+    def test_ai(self):
+        return self._c.test_ai()
 
     def undo(self):
         return self._c.undo()
