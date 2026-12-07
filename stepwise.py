@@ -4567,13 +4567,63 @@ def onenote_page_xml(page_id, steps, title, lang, style, brand=None, doc=None):
             f"<one:Outline><one:OEChildren>{''.join(body)}</one:OEChildren></one:Outline></one:Page>")
 
 
+class OneNoteDispatch:
+    """OneNote über reines IDispatch (Late Binding), ohne die Typbibliothek von OneNote.
+
+    Bei vielen Microsoft-365-Installationen ist diese Typbibliothek kaputt registriert
+    ("Bibliothek nicht registriert", TYPE_E_LIBNOTREGISTERED). Early Binding über comtypes
+    scheitert dann, IDispatch dagegen funktioniert (so macht es auch PowerShell).
+    [out]-Parameter werden als BSTR-Referenz übergeben."""
+
+    def __init__(self, disp):
+        self._d = disp
+
+    def _call(self, name, *args, kind=1):           # 1 = DISPATCH_METHOD, 2 = DISPATCH_PROPERTYGET
+        from comtypes import BSTR
+        out = None
+        params = []
+        for a in args:
+            if a is OneNoteDispatch.OUT:
+                out = BSTR()
+                params.append(ctypes.byref(out))
+            else:
+                params.append(a)
+        result = self._d._invoke(self._d.GetIDsOfNames(name)[0], kind, 0, *params)
+        return out.value if out is not None else result
+
+    OUT = object()
+
+    @property
+    def Windows(self):
+        return self._call("Windows", kind=2)
+
+    def GetSpecialLocation(self, kind):
+        return self._call("GetSpecialLocation", kind, self.OUT)
+
+    def OpenHierarchy(self, path, relative, create):
+        return self._call("OpenHierarchy", path, relative, self.OUT, create)
+
+    def CreateNewPage(self, section, style):
+        return self._call("CreateNewPage", section, self.OUT, style)
+
+    def UpdatePageContent(self, xml, date, schema):
+        return self._call("UpdatePageContent", xml)  # Datum und Schema: Standardwerte (xs2013)
+
+    def GetHyperlinkToObject(self, page, target):
+        return self._call("GetHyperlinkToObject", page, target, self.OUT)
+
+    def NavigateTo(self, page, target, new_window):
+        return self._call("NavigateTo", page, target, bool(new_window))
+
+
 def onenote_app():
     """Die laufende (oder neu gestartete) OneNote-Desktop-App über COM."""
     if not IS_WIN:
         raise OneNoteUnavailable("OneNote")
     try:
         import comtypes.client
-        return comtypes.client.CreateObject("OneNote.Application")
+        from comtypes.automation import IDispatch
+        return OneNoteDispatch(comtypes.client.CreateObject("OneNote.Application", interface=IDispatch))
     except Exception as e:
         log(traceback.format_exc())
         raise OneNoteUnavailable(str(e)) from e

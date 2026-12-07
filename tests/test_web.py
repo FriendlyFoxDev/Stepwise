@@ -738,6 +738,32 @@ class Export(unittest.TestCase):
             self.assertIn(text, xml)
         self.assertEqual(len(list(embedded_images(onenote_data(xml)))), 1)  # Bild steckt in der Seite
 
+    def test_onenote_late_binding(self):
+        """Ohne Typbibliothek: Methoden per Name, [out]-Parameter als BSTR-Referenz an der richtigen Stelle."""
+        import ctypes
+        calls = []
+
+        class Disp:
+            def GetIDsOfNames(self, name):
+                return [name]
+
+            def _invoke(self, name, kind, lcid, *args):
+                calls.append((name, kind, [type(a).__name__ for a in args]))
+                for a in args:
+                    if type(a).__name__ == "CArgObject":
+                        a._obj.value = name + "-id"
+
+        fake = type(sys)("comtypes")
+        fake.BSTR = ctypes.c_wchar_p
+        with mock.patch.dict(sys.modules, {"comtypes": fake}):
+            app = sw.OneNoteDispatch(Disp())
+            self.assertEqual(app.OpenHierarchy("pfad", "", 0), "OpenHierarchy-id")
+            self.assertEqual(app.CreateNewPage("{s}", 0), "CreateNewPage-id")
+            self.assertIsNone(app.UpdatePageContent("<xml/>", 0, 2))
+        self.assertEqual(calls[0], ("OpenHierarchy", 1, ["str", "str", "CArgObject", "int"]))
+        self.assertEqual(calls[1], ("CreateNewPage", 1, ["str", "CArgObject", "int"]))
+        self.assertEqual(calls[2], ("UpdatePageContent", 1, ["str"]))
+
     def test_onenote_missing(self):
         def missing():
             raise sw.OneNoteUnavailable("Klasse nicht registriert")
