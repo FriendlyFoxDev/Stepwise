@@ -4604,7 +4604,6 @@ try {
   $on.UpdatePageContent($xml.Replace('STEPWISE-NEUE-SEITE', $page))
   $link = ''
   try { $on.GetHyperlinkToObject($page, '', [ref]$link); $r.link = $link } catch { }
-  try { $on.NavigateTo($page, '', $false) } catch { }
   $r.step = 'done'
 } catch {
   $e = $_.Exception

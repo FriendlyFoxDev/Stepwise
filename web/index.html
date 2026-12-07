@@ -899,11 +899,11 @@ function exportView(){
     el('div',{className:'check'},'✓'),el('h2',{},tr('Fertig!')),
     el('ul',{className:'files'},...result.files.map((f,i)=>el('li',{},f+' ',
       result.files.length>1?el('button',{onclick:()=>pywebview.api.open_file(i)},tr('Öffnen')):null))),
-    el('div',{className:'muted'},result.folder),
+    result.hasFolder?el('div',{className:'muted'},result.folder):null,
     result.failed.length?el('div',{className:'card error',role:'alert'},tr('Nicht erstellt:')+'\n'+result.failed.join('\n')):null,
     el('div',{className:'row'},
       result.files.length==1?el('button',{className:'primary',onclick:()=>pywebview.api.open_file(0)},tr('Datei öffnen')):null,
-      el('button',{onclick:()=>pywebview.api.open_folder()},tr('Ordner öffnen')),back)));
+      result.hasFolder?el('button',{onclick:()=>pywebview.api.open_folder()},tr('Ordner öffnen')):null,back)));
   updatePreview();
   return el('div',{className:'export wide'},
     problem?el('div',{className:'card error',role:'alert'},problem):null,

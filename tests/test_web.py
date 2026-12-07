@@ -712,6 +712,8 @@ class Export(unittest.TestCase):
             opened.assert_called_with("onenote:///C:/Notizbuch/Schnelle%20Notizen.one#{seite-1}")
             self.c.open_folder()
             opened.assert_called_with(self.tmp.name)
+            self.assertTrue(r["hasFolder"])
+            self.assertFalse(self.c.export(["onenote"], ["de"], "modern", "X")["hasFolder"])
         xml = onenote.pages["{seite-1}"]
         self.assertIn("<![CDATA[Ablage &amp; Co]]>", xml)
         self.assertIn("Erst &lt;das&gt; &amp; dann ]]&gt; das", xml)        # CDATA bleibt heil

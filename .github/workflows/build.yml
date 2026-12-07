@@ -26,7 +26,7 @@ jobs:
       - name: Build EXE
         run: |
           python stepwise.py --make-icon icon.ico
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name Stepwise --icon icon.ico `
+          python -m PyInstaller --noconfirm --clean --windowed --name Stepwise --icon icon.ico `
             --add-data "web;web" --collect-data docx --collect-data pptx --collect-all uiautomation `
             --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 `
             --hidden-import comtypes.stream --collect-all winrt stepwise_web.py
@@ -40,12 +40,17 @@ jobs:
         with:
           name: stepwise-windows
           path: |
-            dist/Stepwise.exe
+            dist/Stepwise/
             dist/Stepwise-Setup-*.exe
+      - name: Portable ZIP
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          $ver = python stepwise.py --version
+          Compress-Archive -Path dist\Stepwise -DestinationPath "dist\Stepwise-portable-$ver.zip"
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/Stepwise.exe
+            dist/Stepwise-portable-*.zip
             dist/Stepwise-Setup-*.exe

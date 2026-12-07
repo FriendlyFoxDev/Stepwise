@@ -592,6 +592,7 @@ class Controller:
                 sw.free_base(self.folder, name, formats, langs), formats, langs, self.title,
                 self.guide.steps, style, self._brand(), self.guide.doc)
         return {"files": [self._file_label(p) for p in self.exported], "folder": self.folder,
+                "hasFolder": any(not p.startswith("onenote:") for p in self.exported),
                 "failed": [f"{sw.FORMAT_LABELS[f]}: {self.t(e)}" for f, e in errors]}
 
     def _file_label(self, p):
@@ -635,8 +636,9 @@ class Controller:
 
     def open_folder(self):
         files = [p for p in self.exported if not p.startswith("onenote:")]
-        if files:
-            sw.open_path(os.path.dirname(files[0]))
+        folder = os.path.dirname(files[0]) if files else self.folder
+        if folder and os.path.isdir(folder):
+            sw.open_path(os.path.normpath(folder))
 
     # ── Lupe, Klickmarke, Schwärzen, Zuschneiden, Markierungen ──
     @staticmethod

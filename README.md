@@ -103,7 +103,7 @@ You tidy up the result right on the picture and export a clean, well-designed gu
 Pre-built files are attached to each [release](../../releases):
 
 - `Stepwise-Setup-x.y.z.exe`: Windows installer. Needs no admin rights, adds a Start menu entry and opens `.stepwise` files on double-click.
-- `Stepwise.exe`: portable single file, no installation needed.
+- `Stepwise-portable-x.y.z.zip`: portable version, no installation needed. Unzip and start `Stepwise.exe` inside the folder.
 
 > **Windows 10/11 only.** The window uses the Microsoft Edge WebView2 runtime, which Windows 11 already includes.
 
@@ -123,7 +123,7 @@ The recording shortcuts can be changed under **Settings → Hotkeys**. They are 
 ## Build it yourself
 
 1. Install [Python](https://www.python.org) 3.10–3.13 and tick *“Add python.exe to PATH”*.
-2. Double-click **`build.bat`**. After a minute or two you get **`dist\Stepwise.exe`**, a single file with icon.
+2. Double-click **`build.bat`**. After a minute or two you get the folder **`dist\Stepwise`** with `Stepwise.exe` inside. Copy the whole folder: it is the portable version.
 3. Optional extras:
    - With [Inno Setup 6](https://jrsoftware.org/isdl.php) installed, the script also builds **`dist\Stepwise-Setup-<version>.exe`**.
    - **Code signing:** set `STEPWISE_SIGN_THUMB=<certificate thumbprint>` or `STEPWISE_SIGN_PFX=<file.pfx>` (plus `STEPWISE_SIGN_PASS`) before running `build.bat`. The EXE and the installer are then signed with `signtool`.

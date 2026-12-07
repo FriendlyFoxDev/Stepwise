@@ -41,7 +41,7 @@ echo  Creating icon ...
 "%VPY%" stepwise.py --make-icon icon.ico || goto :error
 
 echo  Building EXE (takes a minute or two) ...
-"%VPY%" -m PyInstaller --noconfirm --clean --onefile --windowed ^
+"%VPY%" -m PyInstaller --noconfirm --clean --windowed ^
     --name Stepwise ^
     --icon icon.ico ^
     --add-data "web;web" ^
@@ -56,7 +56,7 @@ echo  Building EXE (takes a minute or two) ...
 
 echo.
 echo  ============================================
-echo   Done:  dist\Stepwise.exe
+echo   Done:  dist\Stepwise\Stepwise.exe  (whole folder = portable version)
 echo  ============================================
 echo.
 
@@ -79,8 +79,8 @@ if not defined SIGNTOOL (
     set "SIGNARGS="
     goto :nosign
 )
-echo  Signing dist\Stepwise.exe ...
-"%SIGNTOOL%" sign %SIGNARGS% /fd SHA256 /tr %TSURL% /td SHA256 /d "Stepwise" dist\Stepwise.exe
+echo  Signing dist\Stepwise\Stepwise.exe ...
+"%SIGNTOOL%" sign %SIGNARGS% /fd SHA256 /tr %TSURL% /td SHA256 /d "Stepwise" dist\Stepwise\Stepwise.exe
 if errorlevel 1 (
     echo  [Note] Signing failed - the EXE stays unsigned.
     set "SIGNARGS="
