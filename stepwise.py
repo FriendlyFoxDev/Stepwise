@@ -60,8 +60,9 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 #  Konstanten
 # ════════════════════════════════════════════════════════════════════════
 
-FORMATS = ("docx", "pdf", "html", "pptx", "gif", "md")
-FORMAT_LABELS = {"docx": "Word", "pdf": "PDF", "html": "HTML", "pptx": "PowerPoint", "gif": "GIF", "md": "Markdown"}
+FORMATS = ("docx", "pdf", "html", "pptx", "gif", "md", "onenote")
+FORMAT_LABELS = {"docx": "Word", "pdf": "PDF", "html": "HTML", "pptx": "PowerPoint", "gif": "GIF", "md": "Markdown",
+                 "onenote": "OneNote"}
 LANGS = ("de", "en", "ro")
 LANG_NAMES = {"de": "Deutsch", "en": "English", "ro": "Română"}
 LANG_SHORT = {"de": "DE", "en": "EN", "ro": "RO"}
@@ -936,7 +937,7 @@ def default_settings():
     lang = detect_lang()
     return {
         "ui_lang": lang, "export_langs": [lang],
-        "formats": {"docx": True, "pdf": True, "html": False, "pptx": False, "gif": False, "md": False},
+        "formats": {"docx": True, "pdf": True, "html": False, "pptx": False, "gif": False, "md": False, "onenote": False},
         "doc_style": "modern",
         "hotkey_stop": "ctrl+shift+f12", "hotkey_pause": "ctrl+shift+f11", "hotkey_note": "ctrl+shift+f10",
         "hotkey_shot": "ctrl+shift+f9",
@@ -4482,8 +4483,133 @@ def export_md(path, steps, title, lang, style, brand=None, doc=None):
         f.write("\n".join(out))
 
 
+# ════════════════════════════════════════════════════════════════════════
+#  Export: OneNote (neue Seite über die OneNote-Desktop-App)
+# ════════════════════════════════════════════════════════════════════════
+
+ONENOTE_NS = "http://schemas.microsoft.com/office/onenote/2013/onenote"
+ONENOTE_MAX_W = 540             # Bildbreite auf der Seite in Punkt
+
+
+ONENOTE_MISSING = "OneNote wurde nicht gefunden. Dafür muss die OneNote-Desktop-App installiert sein."
+
+
+class OneNoteUnavailable(Exception):
+    """Die OneNote-Desktop-App fehlt (oder es ist kein Windows)."""
+
+    def __str__(self):
+        return ONENOTE_MISSING
+
+
+def onenote_page_xml(page_id, steps, title, lang, style, brand=None, doc=None):
+    """Seiteninhalt im XML-Format der OneNote-COM-Schnittstelle (UpdatePageContent).
+    Bilder stehen als Base64 direkt in der Seite, es entsteht also keine Datei daneben."""
+    brand = brand or brand_of()
+    doc = doc or empty_doc()
+    T = DOC[lang]
+    x = lambda t: htmllib.escape(str(t), quote=True)
+    # Text in <one:T> ist HTML in CDATA: escapt kann darin kein "]]>" stehen.
+    keys = lambda t: re.sub(r"\[([^\[\]]{1,24})\]", r"<span style='font-family:Consolas'>[\1]</span>", t)
+    span = lambda t, css: f"<span style='{css}'>{t}</span>"
+
+    def oe(html_text):
+        return f"<one:OE><one:T><![CDATA[{html_text}]]></one:T></one:OE>"
+
+    def lines(text):
+        return "".join(oe(x(line)) for line in text.strip().split("\n"))
+
+    def heading(text, size=16):
+        return oe(span(x(text), f"font-size:{size}pt;font-weight:bold"))
+
+    body = []
+    rows = qm_rows(doc, lang)
+    if rows:
+        cells = "".join(
+            "<one:Row>"
+            f"<one:Cell><one:OEChildren>{oe(span(x(k), 'font-weight:bold'))}</one:OEChildren></one:Cell>"
+            f"<one:Cell><one:OEChildren>{oe(x(v))}</one:OEChildren></one:Cell>"
+            "</one:Row>" for k, v in rows)
+        body.append('<one:OE><one:Table bordersVisible="true"><one:Columns>'
+                    '<one:Column index="0" width="140" isLocked="true"/>'
+                    '<one:Column index="1" width="260" isLocked="true"/>'
+                    f"</one:Columns>{cells}</one:Table></one:OE>")
+    if doc.get("intro", "").strip():
+        body += [heading(T["intro_hdr"], 13), lines(doc["intro"])]
+    for n, st in doc_items(steps):
+        if n is None:
+            body.append(heading(describe(st, lang)))
+            continue
+        prefix = f"{T['note']}: " if st["kind"] == "note" else ""
+        head = span(f"{n}. {x(prefix)}{keys(x(describe(st, lang)))}", "font-weight:bold")
+        children = []
+        if show_image(st):
+            data, w, h, _ = doc_image(st, style, brand, False, n)
+            scale = min(0.75, ONENOTE_MAX_W / max(1, w))      # Pixel → Punkt, höchstens Seitenbreite
+            children.append(
+                f'<one:OE><one:Image format="jpg"><one:Size width="{w * scale:.1f}" height="{h * scale:.1f}" '
+                f'isSetByUser="true"/><one:Data>{base64.b64encode(data).decode("ascii")}</one:Data>'
+                f"</one:Image></one:OE>")
+            children += [oe(f"{span(str(num), 'font-weight:bold')} – {x(t)}") for num, t in legend_items(st, lang)]
+        elif step_keys(st, lang):
+            caps = " + ".join(f"[{k}]" for k in step_keys(st, lang))
+            if st.get("count", 1) > 1:
+                caps += f" ({st['count']}×)"
+            children.append(oe(keys(x(caps))))
+        if step_details(st, lang):
+            children.append(oe(span(x(step_details(st, lang)), "color:#767676;font-size:9pt")))
+        kids = f"<one:OEChildren>{''.join(children)}</one:OEChildren>" if children else ""
+        body.append(f"<one:OE><one:T><![CDATA[{head}]]></one:T>{kids}</one:OE>")
+    if doc.get("outro", "").strip():
+        body += [heading(T["outro_hdr"], 13), lines(doc["outro"])]
+    body.append(oe(span(x(f"{T['created_with']} {VERSION}"), "color:#767676;font-size:9pt")))
+    return (f'<one:Page xmlns:one="{ONENOTE_NS}" ID="{x(page_id)}">'
+            f"<one:Title><one:OE><one:T><![CDATA[{x(title)}]]></one:T></one:OE></one:Title>"
+            f"<one:Outline><one:OEChildren>{''.join(body)}</one:OEChildren></one:Outline></one:Page>")
+
+
+def onenote_app():
+    """Die laufende (oder neu gestartete) OneNote-Desktop-App über COM."""
+    if not IS_WIN:
+        raise OneNoteUnavailable("OneNote")
+    try:
+        import comtypes.client
+        return comtypes.client.CreateObject("OneNote.Application")
+    except Exception as e:
+        log(traceback.format_exc())
+        raise OneNoteUnavailable(str(e)) from e
+
+
+def onenote_section(app):
+    """Abschnitt, der gerade in OneNote offen ist – sonst „Schnelle Notizen“."""
+    try:
+        sid = app.Windows.CurrentWindow.CurrentSectionId
+        if sid:
+            return sid
+    except Exception:
+        pass
+    path = app.GetSpecialLocation(2)                    # slUnfiledNotesSection
+    return app.OpenHierarchy(path, "", 0)               # cftNone
+
+
+def export_onenote(path, steps, title, lang, style, brand=None, doc=None):
+    """Legt eine neue Seite in OneNote an. Schreibt keine Datei; gibt den onenote:-Link der Seite zurück."""
+    app = onenote_app()
+    page = app.CreateNewPage(onenote_section(app), 0)  # npsDefault
+    app.UpdatePageContent(onenote_page_xml(page, steps, title, lang, style, brand, doc), 0, 2)  # xs2013
+    try:
+        link = app.GetHyperlinkToObject(page, "")
+    except Exception:
+        link = ""
+    try:
+        app.NavigateTo(page, "", False)
+    except Exception:
+        log(traceback.format_exc())
+    return link or f"onenote:{page}"
+
+
 EXPORTERS = {"docx": export_docx, "pdf": export_pdf, "html": export_html,
-             "pptx": export_pptx, "gif": export_gif, "md": export_md}
+             "pptx": export_pptx, "gif": export_gif, "md": export_md, "onenote": export_onenote}
+LINK_FORMATS = {"onenote"}      # schreiben keine Datei, sondern geben einen Link zurück
 
 
 def file_stem(title, lang):
@@ -4507,14 +4633,14 @@ def free_base(folder, name, formats, langs):
 
 
 def export_guide(base, formats, langs, title, steps, style, brand, doc):
-    """Schreibt alle Dateien. Gibt (geschriebene Pfade, [(Format, Fehlertext)]) zurück."""
+    """Schreibt alle Dateien. Gibt (geschriebene Pfade bzw. Links, [(Format, Fehlertext)]) zurück."""
     done, errors = [], []
     defaults = {DOC[l]["title_default"] for l in LANGS}
     for f, lang, target in export_targets(base, formats, langs):
         doc_title = DOC[lang]["title_default"] if (not title or title in defaults) else title
         try:
-            EXPORTERS[f](target, steps, doc_title, lang, style, brand, doc)
-            done.append(target)
+            result = EXPORTERS[f](target, steps, doc_title, lang, style, brand, doc)
+            done.append(result if f in LINK_FORMATS else target)
         except Exception as e:
             log(traceback.format_exc())
             errors.append((f, str(e)))

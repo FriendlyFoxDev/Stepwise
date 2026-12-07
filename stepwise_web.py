@@ -591,8 +591,13 @@ class Controller:
             self.exported, errors = sw.export_guide(
                 sw.free_base(self.folder, name, formats, langs), formats, langs, self.title,
                 self.guide.steps, style, self._brand(), self.guide.doc)
-        return {"files": [os.path.basename(p) for p in self.exported], "folder": self.folder,
-                "failed": [f"{sw.FORMAT_LABELS[f]}: {e}" for f, e in errors]}
+        return {"files": [self._file_label(p) for p in self.exported], "folder": self.folder,
+                "failed": [f"{sw.FORMAT_LABELS[f]}: {self.t(e)}" for f, e in errors]}
+
+    def _file_label(self, p):
+        """Dateiname – oder bei OneNote, wo keine Datei entsteht, wohin die Seite ging."""
+        return self.t("OneNote-Seite: {t}", t=self.title or "Stepwise") if p.startswith("onenote:") \
+            else os.path.basename(p)
 
     def save_file(self, path, title):
         """Anleitung als .stepwise-Datei zum Weitergeben. Ohne Papierkorb: er soll nicht unbemerkt mitgehen."""
@@ -629,8 +634,9 @@ class Controller:
             sw.open_path(self.exported[i])
 
     def open_folder(self):
-        if self.exported:
-            sw.open_path(os.path.dirname(self.exported[0]))
+        files = [p for p in self.exported if not p.startswith("onenote:")]
+        if files:
+            sw.open_path(os.path.dirname(files[0]))
 
     # ── Lupe, Klickmarke, Schwärzen, Zuschneiden, Markierungen ──
     @staticmethod
