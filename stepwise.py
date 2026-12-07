@@ -4578,12 +4578,25 @@ $r = @{ page = ''; link = ''; error = ''; hresult = 0; step = 'start' }
 try {
   $r.step = 'start'
   try { $on = New-Object -ComObject OneNote.Application } catch { $r.missing = $true; throw }
+  # Ziel: der offene Abschnitt, sonst "Schnelle Notizen", sonst der erste beschreibbare Abschnitt
   $section = ''
   try { $section = $on.Windows.CurrentWindow.CurrentSectionId } catch { }
+  $r.step = 'GetHierarchy'
+  $h = ''; $on.GetHierarchy('', 3, [ref]$h)
+  $all = @(([xml]$h).SelectNodes("//*[local-name()='Section']") | Where-Object {
+    $_.isInRecycleBin -ne 'true' -and $_.isDeletedPages -ne 'true' -and $_.locked -ne 'true' -and $_.readOnly -ne 'true' })
+  if ($section -and -not ($all | Where-Object { $_.ID -eq $section })) { $section = '' }
+  if (-not $section) { $section = ($all | Where-Object { $_.isCurrentlyViewed -eq 'true' } | Select-Object -First 1).ID }
   if (-not $section) {
-    $r.step = 'GetSpecialLocation'; $path = ''; $on.GetSpecialLocation(2, [ref]$path)
-    $r.step = 'OpenHierarchy'; $section = ''; $on.OpenHierarchy($path, '', [ref]$section, 0)
+    try {
+      $path = ''; $on.GetSpecialLocation(1, [ref]$path)
+      $id = ''; $on.OpenHierarchy($path, '', [ref]$id, 0)
+      if ($all | Where-Object { $_.ID -eq $id }) { $section = $id }
+    } catch { }
   }
+  if (-not $section) { $section = ($all | Select-Object -First 1).ID }
+  if (-not $section) { throw 'Kein beschreibbarer Abschnitt in OneNote gefunden.' }
+  $r.section = $section
   $r.step = 'CreateNewPage'; $page = ''; $on.CreateNewPage($section, [ref]$page, 0)
   $r.page = $page
   $r.step = 'UpdatePageContent'
