@@ -179,10 +179,6 @@
   "Recycle bin",
   "Coș de reciclare"
  ],
- "Beim Aufnehmen aussortiert: Klicks ohne erkennbares Ziel und doppelte Klicks.": [
-  "Sorted out while recording: clicks without a target and repeated clicks.",
-  "Eliminate la înregistrare: clicuri fără țintă și clicuri repetate."
- ],
  "Wieder als Schritt in die Anleitung nehmen.": [
   "Put it back into the guide as a step.",
   "Pune-l înapoi în ghid ca pas."
@@ -842,5 +838,281 @@
  "OneNote wurde nicht gefunden. Dafür muss die OneNote-Desktop-App installiert sein.": [
   "OneNote was not found. This needs the OneNote desktop app to be installed.",
   "OneNote nu a fost găsit. Pentru aceasta trebuie instalată aplicația desktop OneNote."
+ ],
+ "In den Papierkorb gelegt": [
+  "Moved to the bin",
+  "Mutat în coș"
+ ],
+ "Klick ins Leere: kein Knopf und kein Feld getroffen.": [
+  "Click on empty space: no button or field was hit.",
+  "Clic în gol: nu a fost atins niciun buton sau câmp."
+ ],
+ "Nach diesem Klick hat sich im Bild nichts verändert.": [
+  "Nothing changed on screen after this click.",
+  "După acest clic nu s-a schimbat nimic pe ecran."
+ ],
+ "Gleich danach mit Esc oder Strg + Z abgebrochen.": [
+  "Cancelled right after with Esc or Ctrl + Z.",
+  "Anulat imediat cu Esc sau Ctrl + Z."
+ ],
+ "Das geöffnete Fenster wurde gleich wieder geschlossen.": [
+  "The window that opened was closed again right away.",
+  "Fereastra deschisă a fost închisă imediat."
+ ],
+ "In den Papierkorb legen. Von dort lässt er sich zurückholen.": [
+  "Move to the bin. You can bring it back from there.",
+  "Mută în coș. De acolo îl puteți recupera."
+ ],
+ "Der Schritt ist richtig und bleibt in der Anleitung.": [
+  "The step is correct and stays in the guide.",
+  "Pasul este corect și rămâne în ghid."
+ ],
+ "Behalten": [
+  "Keep",
+  "Păstrează"
+ ],
+ "{n} Schritte wahrscheinlich überflüssig": [
+  "{n} steps probably unnecessary",
+  "{n} pași probabil inutili"
+ ],
+ "Alle ausgegrauten Schritte in den Papierkorb legen.": [
+  "Move all greyed-out steps to the bin.",
+  "Mută în coș toți pașii estompați."
+ ],
+ "Alle entfernen": [
+  "Remove all",
+  "Elimină tot"
+ ],
+ "Alle ausgegrauten Schritte behalten.": [
+  "Keep all greyed-out steps.",
+  "Păstrează toți pașii estompați."
+ ],
+ "Alle behalten": [
+  "Keep all",
+  "Păstrează tot"
+ ],
+ "Wahrscheinlich überflüssig": [
+  "Probably unnecessary",
+  "Probabil inutil"
+ ],
+ "Doppelte Klicks aus der Aufnahme und Schritte, die Sie entfernt haben.": [
+  "Repeated clicks from the recording and steps you removed.",
+  "Clicuri repetate din înregistrare și pași eliminați de dvs."
+ ],
+ "API-Schlüssel": [
+  "API key",
+  "Cheie API"
+ ],
+ "API-Schlüssel einfügen": [
+  "Paste API key",
+  "Lipiți cheia API"
+ ],
+ "Adresse": [
+  "Address",
+  "Adresă"
+ ],
+ "Anbieter": [
+  "Provider",
+  "Furnizor"
+ ],
+ "Aus": [
+  "Off",
+  "Oprit"
+ ],
+ "Basis-Adresse der Schnittstelle, endet meist auf /v1.": [
+  "Base address of the API, usually ending in /v1.",
+  "Adresa de bază a interfeței, de obicei se termină cu /v1."
+ ],
+ "Bilder und Texte gehen an {name}. Danach bestätigen Sie jeden Vorschlag selbst.": [
+  "Images and texts are sent to {name}. You then confirm each suggestion yourself.",
+  "Imaginile și textele sunt trimise la {name}. Apoi confirmați singur fiecare sugestie."
+ ],
+ "Bitte warten …": [
+  "Please wait …",
+  "Vă rugăm așteptați …"
+ ],
+ "Den Schlüssel bekommen Sie im Konto beim Anbieter.": [
+  "You get the key from your account with the provider.",
+  "Cheia o obțineți din contul de la furnizor."
+ ],
+ "Die KI hat nichts gefunden.": [
+  "The AI found nothing.",
+  "AI nu a găsit nimic."
+ ],
+ "Die Regeln oben laufen immer ohne KI und ohne Internet. Mit einer KI kommen weitere Vorschläge dazu: Fehlklicks, Schritte zum Zusammenführen und klarere Texte. Sie bestätigen jeden Vorschlag selbst.": [
+  "The rules above always run without AI and without internet. An AI adds more suggestions: misclicks, steps to combine and clearer texts. You confirm every suggestion yourself.",
+  "Regulile de mai sus funcționează mereu fără AI și fără internet. Un AI adaugă sugestii: clicuri greșite, pași de combinat și texte mai clare. Confirmați singur fiecare sugestie."
+ ],
+ "Die Schritte werden einer, mit diesem Text und dem letzten Bild.": [
+  "The steps become one, with this text and the last image.",
+  "Pașii devin unul singur, cu acest text și ultima imagine."
+ ],
+ "Diesen Text für den Schritt verwenden.": [
+  "Use this text for the step.",
+  "Folosiți acest text pentru pas."
+ ],
+ "Gespeichert in der Windows-Anmeldeinformationsverwaltung, nicht in der Einstellungsdatei.": [
+  "Stored in Windows Credential Manager, not in the settings file.",
+  "Salvată în Managerul de acreditări Windows, nu în fișierul de setări."
+ ],
+ "Hinweis: Bei jeder Prüfung gehen die Bilder der Schritte (mit Ihren Schwärzungen) und die Schritttexte an {name}. Das kann Kosten verursachen. Klären Sie auf Firmenrechnern vorher, ob das erlaubt ist.": [
+  "Note: every check sends the step images (with your redactions) and the step texts to {name}. This may cost money. On company computers, check first whether this is allowed.",
+  "Notă: fiecare verificare trimite imaginile pașilor (cu înnegririle dvs.) și textele la {name}. Poate genera costuri. Pe calculatoarele firmei verificați mai întâi dacă este permis."
+ ],
+ "KI": [
+  "AI",
+  "AI"
+ ],
+ "KI prüft die Schritte …": [
+  "AI is checking the steps …",
+  "AI verifică pașii …"
+ ],
+ "KI-Prüfung": [
+  "AI check",
+  "Verificare AI"
+ ],
+ "KI-Prüfung fehlgeschlagen": [
+  "AI check failed",
+  "Verificarea AI a eșuat"
+ ],
+ "KI-Unterstützung (optional)": [
+  "AI assistance (optional)",
+  "Asistență AI (opțional)"
+ ],
+ "KI-Verbindung fehlgeschlagen: {e}": [
+  "AI connection failed: {e}",
+  "Conexiunea AI a eșuat: {e}"
+ ],
+ "KI-Vorschlag": [
+  "AI suggestion",
+  "Sugestie AI"
+ ],
+ "Leer lassen für den Vorschlag des Anbieters.": [
+  "Leave empty for the provider's default.",
+  "Lăsați gol pentru modelul implicit al furnizorului."
+ ],
+ "Mit KI prüfen": [
+  "Check with AI",
+  "Verifică cu AI"
+ ],
+ "Mit den nächsten {n} Schritten zusammenführen": [
+  "Combine with the next {n} steps",
+  "Combină cu următorii {n} pași"
+ ],
+ "Modell": [
+  "Model",
+  "Model"
+ ],
+ "Nach jeder Aufnahme automatisch prüfen": [
+  "Check automatically after every recording",
+  "Verifică automat după fiecare înregistrare"
+ ],
+ "Noch nicht vollständig eingerichtet.": [
+  "Not fully set up yet.",
+  "Încă nu este configurat complet."
+ ],
+ "Nur nötig, wenn die Adresse einen verlangt.": [
+  "Only needed if the address requires one.",
+  "Necesară doar dacă adresa o cere."
+ ],
+ "OpenAI-kompatibel (OpenRouter, Ollama, LM Studio …)": [
+  "OpenAI-compatible (OpenRouter, Ollama, LM Studio …)",
+  "Compatibil OpenAI (OpenRouter, Ollama, LM Studio …)"
+ ],
+ "Sonst über „Mit KI prüfen“ beim Bearbeiten.": [
+  "Otherwise via “Check with AI” while editing.",
+  "Altfel prin „Verifică cu AI” la editare."
+ ],
+ "Speichern": [
+  "Save",
+  "Salvează"
+ ],
+ "Teste …": [
+  "Testing …",
+  "Se testează …"
+ ],
+ "Verbindung": [
+  "Connection",
+  "Conexiune"
+ ],
+ "Verbindung testen": [
+  "Test connection",
+  "Testează conexiunea"
+ ],
+ "Verwerfen": [
+  "Discard",
+  "Renunță"
+ ],
+ "z. B. llama3.2-vision": [
+  "e.g. llama3.2-vision",
+  "de ex. llama3.2-vision"
+ ],
+ "{n} KI-Vorschläge": [
+  "{n} AI suggestions",
+  "{n} sugestii AI"
+ ],
+ "Übernehmen": [
+  "Apply",
+  "Aplică"
+ ],
+ "✓ Die KI antwortet.": [
+  "✓ The AI responds.",
+  "✓ AI răspunde."
+ ],
+ "Automatisch unkenntlich gemacht": [
+  "Made unreadable automatically",
+  "Făcut ilizibil automat"
+ ],
+ "Passwortfeld": [
+  "Password field",
+  "Câmp de parolă"
+ ],
+ "E-Mail, Telefon, IBAN oder Kartennummer": [
+  "email, phone, IBAN or card number",
+  "e-mail, telefon, IBAN sau număr de card"
+ ],
+ "Stelle": [
+  "area",
+  "zonă"
+ ],
+ "Bitte im Bild prüfen.": [
+  "Please check the image.",
+  "Verificați imaginea."
+ ],
+ "Die Stellen bleiben unkenntlich.": [
+  "The areas stay unreadable.",
+  "Zonele rămân ilizibile."
+ ],
+ "Passt": [
+  "Looks good",
+  "E în regulă"
+ ],
+ "Die automatisch gefundenen Stellen wieder lesbar machen.": [
+  "Make the automatically found areas readable again.",
+  "Faceți din nou lizibile zonele găsite automat."
+ ],
+ "Lupe auf diese Stelle": [
+  "Loupe on this spot",
+  "Lupă pe acest loc"
+ ],
+ "Pfeil auf diese Stelle": [
+  "Arrow to this spot",
+  "Săgeată spre acest loc"
+ ],
+ "Beschriftung": [
+  "Label",
+  "Etichetă"
+ ],
+ "Weitere Stelle verpixeln": [
+  "Pixelate another area",
+  "Pixelează încă o zonă"
+ ],
+ "Das Ziel ist im großen Bild schwer zu erkennen.": [
+  "The target is hard to see in the large image.",
+  "Ținta e greu de văzut în imaginea mare."
+ ],
+ "Das Ziel ist sehr klein.": [
+  "The target is very small.",
+  "Ținta este foarte mică."
  ]
 }

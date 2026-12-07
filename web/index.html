@@ -112,6 +112,13 @@ details.marks .line{display:flex;align-items:center;gap:6px;margin-top:10px}deta
 .guide button.del{position:absolute;top:8px;right:8px;padding:4px 10px;font-size:11px;opacity:.85}.guide button.del:hover,.guide button.del:focus-visible{opacity:1}.guide button.del:hover{color:#e11d48}
 details.trash{position:sticky;bottom:0;max-height:55vh;overflow:auto;margin-top:14px;border:1px solid var(--line);border-radius:16px;padding:4px 10px;background:var(--solid);box-shadow:var(--shadow)}details.trash summary{cursor:pointer;font-weight:600;padding:7px 2px}
 .trash .entry{display:grid;grid-template-columns:70px 1fr auto;gap:8px;align-items:center;margin:8px 0;font-size:12px}.trash .entry img{width:70px;height:40px;object-fit:contain;border-radius:6px;border:1px solid var(--line)}.trash .entry button{padding:6px 10px;font-size:12px}
+.item.suspect{border:2px dashed var(--line)}.item.suspect:not(.on) .thumb,.item.suspect:not(.on) p{opacity:.45}
+.item .why{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}.item .why b{flex-basis:100%;font-weight:600}
+.item .why button,.suspects button,.stage .suspect button{padding:4px 10px;font-size:11.5px}
+.suspects{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px;padding:10px 12px;font-size:12.5px}.suspects b{margin-right:auto}
+.stage .suspect{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;border:1px dashed var(--line);font-size:13px}.stage .suspect span{margin-right:auto}.stage .suspect.ai,.suspects.ai{border-style:solid;border-color:var(--a)}
+.set input[type=text],.set input[type=password]{width:230px;padding:6px 10px;font-size:13px}
+.why button.danger:hover,.suspects button.danger:hover,.stage .suspect button.danger:hover{color:#e11d48;background:#e11d4814}
 .saved{font-size:12px;color:var(--muted)}.saved.bad{color:#e11d48;font-weight:700}
 /* Pfeil: nur ein durchsichtiger Schein, ein gestrichelter 18er-Strich würde ihn verdecken */
 .canvas line.ring.on,.canvas [data-k]:hover line.ring,.canvas [data-k]:focus-visible line.ring{stroke-dasharray:none;stroke-opacity:.28}
@@ -186,6 +193,55 @@ async function merge(keep,other){
   await act(()=>pywebview.api.merge(keep,other));
   toast(tr('Schritte zusammengeführt'));
 }
+// Wahrscheinlich überflüssige Schritte: entfernen (Papierkorb) oder behalten; i = null für alle
+async function settle(i,removeIt){
+  hideToast();
+  if(removeIt&&i!=null&&i<sel)sel--;
+  await act(()=>pywebview.api.settle(i,removeIt));
+  if(removeIt)toast(tr('In den Papierkorb gelegt'));
+}
+function suspectReason(code,aiReason){
+  return code=='ai'?tr('KI')+': '+(aiReason||'')
+    :code=='empty'?tr('Klick ins Leere: kein Knopf und kein Feld getroffen.')
+    :code=='still'?tr('Nach diesem Klick hat sich im Bild nichts verändert.')
+    :code=='undone'?tr('Gleich danach mit Esc oder Strg + Z abgebrochen.')
+    :tr('Das geöffnete Fenster wurde gleich wieder geschlossen.');
+}
+function suspectButtons(i){
+  const stop=e=>e.stopPropagation();
+  return [el('button',{className:'danger',title:tr('In den Papierkorb legen. Von dort lässt er sich zurückholen.'),onclick:e=>{stop(e);settle(i,true)},onkeydown:stop},tr('Entfernen')),
+    el('button',{title:tr('Der Schritt ist richtig und bleibt in der Anleitung.'),onclick:e=>{stop(e);settle(i,false)},onkeydown:stop},tr('Behalten'))];
+}
+function hintText(h){
+  const what=h.t=='loupe'?tr('Lupe auf diese Stelle'):h.t=='arrow'?tr('Pfeil auf diese Stelle'):h.t=='text'?tr('Beschriftung')+' „'+h.text+'“'
+    :tr('Weitere Stelle verpixeln');
+  const why=h.why=='small'?tr('Das Ziel ist im großen Bild schwer zu erkennen.'):h.why=='tiny'?tr('Das Ziel ist sehr klein.'):h.why||'';
+  return what+(why?' – '+why:'');
+}
+async function takeAi(i,field,accept){
+  hideToast();
+  await act(()=>pywebview.api.take_ai(i,field,accept));
+  if(accept&&field=='ai_merge')toast(tr('Schritte zusammengeführt'));
+}
+function aiBar(){
+  const A=data.ai||{};
+  if(!A.ready&&!A.error)return null;
+  const open=data.steps.reduce((n,s)=>n+(s.suspect=='ai')+!!s.aiText+!!s.aiMerge+(s.hints||[]).filter(h=>h.src=='ai').length,0);
+  return el('div',{className:'card suspects ai',role:'status'},
+    el('b',{},A.busy?tr('KI prüft die Schritte …'):A.error?tr('KI-Prüfung fehlgeschlagen'):A.found===0?tr('Die KI hat nichts gefunden.')
+      :open?tr('{n} KI-Vorschläge',{n:open}):tr('KI-Prüfung')),
+    A.error?el('small',{style:'flex-basis:100%;color:#e11d48'},A.error):null,
+    el('button',{disabled:A.busy||!A.ready,title:tr('Bilder und Texte gehen an {name}. Danach bestätigen Sie jeden Vorschlag selbst.',{name:A.provider}),
+      onclick:()=>act(()=>pywebview.api.ai_review())},A.busy?tr('Bitte warten …'):tr('Mit KI prüfen')));
+}
+function suspectsBar(){
+  const n=data.steps.filter(s=>s.suspect).length;
+  if(n<2)return null;
+  return el('div',{className:'card suspects',role:'status'},
+    el('b',{},tr('{n} Schritte wahrscheinlich überflüssig',{n})),
+    el('button',{className:'danger',title:tr('Alle ausgegrauten Schritte in den Papierkorb legen.'),onclick:()=>settle(null,true)},tr('Alle entfernen')),
+    el('button',{title:tr('Alle ausgegrauten Schritte behalten.'),onclick:()=>settle(null,false)},tr('Alle behalten')));
+}
 async function move(from,ins){
   if(from==null||ins==from||ins==from+1||ins<0||ins>data.steps.length)return;
   sel=ins>from?ins-1:ins;
@@ -215,7 +271,7 @@ const restore=i=>act(()=>pywebview.api.restore(i));
 function trashBin(){
   if(!data.trash.length)return null;
   return el('details',{className:'trash',open:trashOpen,ontoggle:e=>{trashOpen=e.target.open}},
-    el('summary',{title:tr('Beim Aufnehmen aussortiert: Klicks ohne erkennbares Ziel und doppelte Klicks.')},tr('Papierkorb')+' ('+data.trash.length+')'),
+    el('summary',{title:tr('Doppelte Klicks aus der Aufnahme und Schritte, die Sie entfernt haben.')},tr('Papierkorb')+' ('+data.trash.length+')'),
     ...data.trash.map((t,i)=>el('div',{className:'entry'},
       t.thumb?el('img',{src:t.thumb,alt:''}):el('span'),el('span',{},t.text),
       el('button',{title:tr('Wieder als Schritt in die Anleitung nehmen.'),onclick:()=>restore(i)},tr('Zurückholen')))),
@@ -342,6 +398,25 @@ function settingsView(){
     el('button',{disabled:locked(key),onclick:()=>choosePath(key)},T.b_choose),
     v[key]?el('button',{disabled:locked(key),onclick:()=>setPref(key,'')},T.b_remove):null);
   const card=(title,...rows)=>el('section',{className:'card'},el('h2',{},title),...rows);
+  const text=(key,label,sub,placeholder)=>row(label,sub,key,el('input',{type:'text',value:v[key]||'',placeholder,disabled:locked(key),
+    ariaLabel:label,spellcheck:false,onchange:e=>setPref(key,e.target.value)}));
+  const aiCard=()=>{
+    const P=prefs.ai, on=v.ai_provider!='off', cur=P.providers.find(p=>p[0]==v.ai_provider)||[];
+    const keyField=el('input',{type:'password',placeholder:P.keySet?'••••••••':tr('API-Schlüssel einfügen'),ariaLabel:tr('API-Schlüssel'),autocomplete:'off'});
+    return card(tr('KI-Unterstützung (optional)'),
+      el('p',{className:'muted',style:'margin:4px 0 8px;font-size:12.5px'},tr('Die Regeln oben laufen immer ohne KI und ohne Internet. Mit einer KI kommen weitere Vorschläge dazu: Fehlklicks, Schritte zum Zusammenführen und klarere Texte. Sie bestätigen jeden Vorschlag selbst.')),
+      select('ai_provider',tr('Anbieter'),'',[['off',tr('Aus')],...P.providers.map(p=>[p[0],p[0]=='compatible'?tr('OpenAI-kompatibel (OpenRouter, Ollama, LM Studio …)'):p[1]])]),
+      on?text('ai_model',tr('Modell'),tr('Leer lassen für den Vorschlag des Anbieters.'),cur[2]||tr('z. B. llama3.2-vision')):null,
+      on&&v.ai_provider=='compatible'?text('ai_base_url',tr('Adresse'),tr('Basis-Adresse der Schnittstelle, endet meist auf /v1.'),cur[3]):null,
+      on?row(tr('API-Schlüssel'),P.keySet?tr('Gespeichert in der Windows-Anmeldeinformationsverwaltung, nicht in der Einstellungsdatei.')
+          :v.ai_provider=='compatible'?tr('Nur nötig, wenn die Adresse einen verlangt.'):tr('Den Schlüssel bekommen Sie im Konto beim Anbieter.'),'',
+        keyField,el('button',{onclick:()=>changed(()=>pywebview.api.set_ai_key(keyField.value))},tr('Speichern')),
+        P.keySet?el('button',{onclick:()=>changed(()=>pywebview.api.set_ai_key(''))},T.b_remove):null):null,
+      on?row(tr('Verbindung'),prefs.aiOk?tr('✓ Die KI antwortet.'):P.ready?'':tr('Noch nicht vollständig eingerichtet.'),'',
+        el('button',{disabled:!P.ready,onclick:async e=>{e.target.disabled=true;e.target.textContent=tr('Teste …');prefs=await pywebview.api.test_ai();render()}},tr('Verbindung testen'))):null,
+      on?toggle('ai_auto',tr('Nach jeder Aufnahme automatisch prüfen'),tr('Sonst über „Mit KI prüfen“ beim Bearbeiten.')):null,
+      on?el('p',{className:'muted',style:'margin:8px 0 6px;font-size:12.5px'},tr('Hinweis: Bei jeder Prüfung gehen die Bilder der Schritte (mit Ihren Schwärzungen) und die Schritttexte an {name}. Das kann Kosten verursachen. Klären Sie auf Firmenrechnern vorher, ob das erlaubt ist.',{name:cur[0]=='compatible'?(v.ai_base_url||cur[3]):cur[1]})):null);
+  };
   return el('div',{className:'settings'},
     prefs.error?el('div',{className:'card error',role:'alert'},prefs.error):null,
     prefs.centralPath?el('div',{className:'card',style:'padding:12px 22px'},T.s_central_active.replace('{n}',prefs.locked.length).replace('{p}',prefs.centralPath)):null,
@@ -359,6 +434,7 @@ function settingsView(){
       toggle('show_overlay',T.s_overlay,tr('Zeit, Schritte und Knöpfe für Pause, Notiz, Foto und Stopp. Erscheint nie auf den Bildern.')),
       toggle('sounds',T.s_sounds,'')),
     card(T.tab_auto,...prefs.autoKeys.map(([key,name])=>toggle(key,T[name],T[name+'_sub']))),
+    aiCard(),
     card(T.tab_docs,
       select('desc_tone',T.s_tone,T.s_tone_sub,['formal','informal','protocol'].map(k=>[k,T['tone_'+k]])),
       select('click_style',T.s_click,T.s_click_sub,Object.keys(T).filter(k=>k.startsWith('ck_')).map(k=>[k.slice(3),T[k]])),
@@ -759,7 +835,7 @@ function onMiddle(e,i){
   return canMerge(dragged,i)&&y>.25&&y<.75;
 }
 function item(s,i,number){
-  return el('div',{className:'card item'+(i==sel?' on':''),tabIndex:0,draggable:true,
+  return el('div',{className:'card item'+(i==sel?' on':'')+(s.suspect?' suspect':''),tabIndex:0,draggable:true,
       title:tr('Ziehen: zwischen Schritte = umsortieren, auf den Nachbarn = zusammenführen'),
       onclick:()=>pick(i),
       onkeydown:e=>{
@@ -778,13 +854,15 @@ function item(s,i,number){
       ondragend:()=>{dragged=null}},
     el('span',{className:'n'},s.section?'§':number),
     s.thumb?el('img',{className:'thumb',src:s.thumb,alt:'',draggable:false}):el('span',{className:'thumb'}),
-    el('p',{},s.text||tr('(ohne Überschrift)')));
+    el('p',{},s.text||tr('(ohne Überschrift)')),
+    !s.suspect&&(s.aiText||s.aiMerge||s.hints?.length||s.autoRedact?.length)?el('div',{className:'why'},el('b',{},'✦ '+tr(s.aiText||s.aiMerge||s.hints?.some(h=>h.src=='ai')?'KI-Vorschlag':'Vorschlag'))):null,
+    s.suspect?el('div',{className:'why',title:suspectReason(s.suspect,s.aiReason)},el('b',{},tr('Wahrscheinlich überflüssig')),...suspectButtons(i)):null);
 }
 function tool(label,tip,onclick,props={}){return el('button',{onclick,title:tip,...props},label)}
 function editView(){
   if(!data.steps.length)return el('div',{className:'start muted'},tr('Keine Schritte. Mit „Rückgängig“ oder aus dem Papierkorb holen Sie sie zurück.'),trashBin());
   let number=0;
-  const list=el('div',{className:'list'},...data.steps.map((s,i)=>item(s,i,s.section?'':++number)),
+  const list=el('div',{className:'list'},aiBar(),suspectsBar(),...data.steps.map((s,i)=>item(s,i,s.section?'':++number)),
     el('div',{className:'tip'},tr('Tipp: Einen Schritt auf seinen Nachbarn ziehen führt beide zusammen. Dazwischen ablegen sortiert um.')),trashBin());
   const s=data.steps[sel], i=sel;
   const text=el('div',{className:'text',contentEditable:'plaintext-only',role:'textbox',ariaLabel:tr('Text des Schritts'),
@@ -822,7 +900,26 @@ function editView(){
   showPicture(canvas);
   const hint=armed?el('div',{className:'tip',role:'status'},tr(HINTS[armed])+' '+tr('Abbrechen mit Esc.')):null;
   const failed=data.error?el('div',{className:'card error',role:'alert'},data.error):null;
-  return el('div',{className:'editor'},list,el('div',{className:'card stage'},failed,text,toolbar,hint,canvas));
+  const suspect=s.suspect?el('div',{className:'suspect',role:'status'},
+    el('span',{},el('b',{},tr('Wahrscheinlich überflüssig')+': '),suspectReason(s.suspect,s.aiReason)),...suspectButtons(i)):null;
+  const take=(field,label,tip)=>[el('button',{className:'primary',title:tip,onclick:()=>takeAi(i,field,true)},label),
+    el('button',{onclick:()=>takeAi(i,field,false)},tr('Verwerfen'))];
+  const aiMerge=s.aiMerge?el('div',{className:'suspect ai',role:'status'},
+    el('span',{},el('b',{},tr('KI-Vorschlag')+': '),tr('Mit den nächsten {n} Schritten zusammenführen',{n:s.aiMerge.count-1})+' – „'+s.aiMerge.text+'“'),
+    ...take('ai_merge',tr('Zusammenführen'),tr('Die Schritte werden einer, mit diesem Text und dem letzten Bild.'))):null;
+  const aiText=s.aiText?el('div',{className:'suspect ai',role:'status'},
+    el('span',{},el('b',{},tr('KI-Vorschlag')+': '),'„'+s.aiText+'“'),
+    ...take('ai_text',tr('Übernehmen'),tr('Diesen Text für den Schritt verwenden.'))):null;
+  const hints=(s.hints||[]).map((h,k)=>el('div',{className:'suspect'+(h.src=='ai'?' ai':''),role:'status'},
+    el('span',{},el('b',{},(h.src=='ai'?tr('KI-Vorschlag'):tr('Vorschlag'))+': '),hintText(h)),
+    el('button',{className:'primary',onclick:()=>act(()=>pywebview.api.take_hint(i,k,true))},tr('Übernehmen')),
+    el('button',{onclick:()=>act(()=>pywebview.api.take_hint(i,k,false))},tr('Verwerfen'))));
+  const redacted=s.autoRedact?.length?el('div',{className:'suspect',role:'status'},
+    el('span',{},el('b',{},tr('Automatisch unkenntlich gemacht')+': '),
+      s.autoRedact.map(a=>a=='pw'?tr('Passwortfeld'):a=='sensitive'?tr('E-Mail, Telefon, IBAN oder Kartennummer'):tr('Stelle')).join(', ')+'. '+tr('Bitte im Bild prüfen.')),
+    el('button',{className:'primary',title:tr('Die Stellen bleiben unkenntlich.'),onclick:()=>act(()=>pywebview.api.confirm_redact(i,true))},tr('Passt')),
+    el('button',{className:'danger',title:tr('Die automatisch gefundenen Stellen wieder lesbar machen.'),onclick:()=>act(()=>pywebview.api.confirm_redact(i,false))},tr('Entfernen'))):null;
+  return el('div',{className:'editor'},list,el('div',{className:'card stage'},failed,suspect,aiMerge,aiText,redacted,...hints,text,toolbar,hint,canvas));
 }
 async function toExport(){
   await flush();hideToast();
