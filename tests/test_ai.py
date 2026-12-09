@@ -151,6 +151,25 @@ class Taking(unittest.TestCase):
         self.assertEqual(len(g.steps), 5)
         self.assertIn("ai_merge", g.steps[2])
 
+    def test_take_all_is_one_undo_step(self):
+        g = self.guide()
+        self.assertEqual(g.take_all_ai(True, "de"), 2)               # Text + Zusammenführen
+        self.assertEqual(len(g.steps), 4)
+        self.assertEqual(sw.describe(g.steps[0], "de"), "Klicken Sie auf „Neu“.")
+        self.assertEqual(sw.describe(g.steps[2], "de"), "Wählen Sie Datei › Speichern.")
+        self.assertEqual(g.steps[1]["suspect"], "ai")                 # entscheidet „Alle entfernen/behalten“
+        g.undo()
+        self.assertEqual(len(g.steps), 5)
+        self.assertTrue(g.steps[0].get("ai_text"))
+        self.assertEqual(g.take_all_ai(False, "de"), 2)
+        self.assertFalse(any(s.get("ai_text") or s.get("ai_merge") or s.get("custom") for s in g.steps))
+        self.assertEqual(g.take_all_ai(True, "de"), 0)
+
+    def test_unchanged_text_is_no_suggestion(self):
+        numbered = ai._Numbered()
+        numbered[1], numbered.desc[1] = click("OK"), "Klicken Sie auf „OK“."
+        self.assertEqual(ai.suggestions({"texts": [{"step": 1, "text": "Klicken Sie auf „OK“."}]}, numbered), [])
+
     def test_discard_and_rerun_replaces_old_suggestions(self):
         g = self.guide()
         self.assertTrue(g.take_ai(0, "ai_text", False, "de"))

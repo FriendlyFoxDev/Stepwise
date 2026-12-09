@@ -136,8 +136,11 @@ Find:
    flagged by rules; do not list them again. When unsure, leave a step out.
 2. "merge": runs of consecutive steps that a reader would do as one action (e.g. menu > submenu > entry,
    several inputs into one form field). Give the step numbers and one text for the merged step.
-3. "texts": clearer texts for steps whose current text is vague (e.g. "Click the marked spot").
-   Name the visible label of the button or field. Only list steps where your text is clearly better.
+3. "texts": a better text for every step whose current text can be improved. Look at the screenshot:
+   name the visible label of the button, menu entry, tab or field that was clicked (the click spot is
+   marked), say what is typed where and what a key press does. Always rewrite generic texts such as
+   "Click the marked spot" or texts that only name an element type. Keep texts that are already
+   specific and correct.
 4. "tools": image edits that help a reader, using coordinates on that step's screenshot, normalized
    to 0-1000 (x from left, y from top):
    - "redact": personal or confidential data still readable in the screenshot (names of people, addresses,
@@ -160,7 +163,7 @@ class _Numbered(dict):
     """{Nummer: Schritt} plus die Bildmaße je Nummer."""
     def __init__(self):
         super().__init__()
-        self.frames = {}
+        self.frames, self.desc = {}, {}
 
 
 def _jpeg(img):
@@ -188,6 +191,7 @@ def payload(steps, lang, tone, describe, picture):
         win = s.get("win") or {}
         el = s.get("el") or {}
         info = {"step": n, "kind": s["kind"], "text": describe(s)}
+        numbered.desc[n] = info["text"]
         if win.get("page") or win.get("title") or win.get("proc"):
             info["window"] = win.get("page") or win.get("title") or win.get("proc")
         if el.get("name") or el.get("type"):
@@ -343,16 +347,16 @@ def suggestions(data, numbered):
         out.append((numbered[n], "hint", hint))
     for t in data.get("texts") or []:
         try:
-            s = numbered.get(int(t.get("step")))
+            n = int(t.get("step"))
         except (TypeError, ValueError, AttributeError):
             continue
-        text = clean(t.get("text"))
-        if s is not None and text and not s.get("custom"):
+        s, text = numbered.get(n), clean(t.get("text"))
+        if s is not None and text and not s.get("custom") and text != getattr(numbered, "desc", {}).get(n):
             out.append((s, "ai_text", text))
     return out
 
 
-def review(settings, steps, lang, tone, describe, picture):
+def review(settings, steps, lang, tone, describe, picture, log=None):
     """Ganze Prüfung: Anfrage stellen und Vorschläge liefern (siehe suggestions)."""
     cfg = config(settings)
     if not cfg:
@@ -360,7 +364,10 @@ def review(settings, steps, lang, tone, describe, picture):
     instructions, text, images, numbered = payload(steps, lang, tone, describe, picture)
     if not numbered:
         return []
-    return suggestions(parse(ask(cfg, instructions, text, images)), numbered)
+    answer = ask(cfg, instructions, text, images)
+    if log:
+        log(f"KI ({cfg[0]}, {cfg[1]}): {len(numbered)} Schritte, {len(images)} Bilder gesendet. Antwort: {answer[:4000]}")
+    return suggestions(parse(answer), numbered)
 
 
 def test_connection(settings):

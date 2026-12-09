@@ -1114,5 +1114,21 @@
  "Das Ziel ist sehr klein.": [
   "The target is very small.",
   "Ținta este foarte mică."
+ ],
+ "Alle neuen Texte, Zusammenführungen und Bild-Vorschläge der KI übernehmen. Rückgängig ist möglich.": [
+  "Apply all new texts, merges and image suggestions from the AI. You can undo this.",
+  "Aplică toate textele, combinările și sugestiile de imagine ale AI. Se poate anula."
+ ],
+ "KI-Vorschläge übernommen": [
+  "AI suggestions applied",
+  "Sugestiile AI au fost aplicate"
+ ],
+ "Alle übernehmen": [
+  "Apply all",
+  "Aplică tot"
+ ],
+ "Alle verwerfen": [
+  "Discard all",
+  "Renunță la tot"
  ]
 }
