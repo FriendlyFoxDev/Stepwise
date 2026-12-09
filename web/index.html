@@ -226,13 +226,18 @@ async function takeAi(i,field,accept){
 function aiBar(){
   const A=data.ai||{};
   if(!A.ready&&!A.error)return null;
-  const open=data.steps.reduce((n,s)=>n+(s.suspect=='ai')+!!s.aiText+!!s.aiMerge+(s.hints||[]).filter(h=>h.src=='ai').length,0);
+  const takeable=data.steps.reduce((n,s)=>n+!!s.aiText+!!s.aiMerge+(s.hints||[]).filter(h=>h.src=='ai').length,0);
+  const open=takeable+data.steps.filter(s=>s.suspect=='ai').length;
   return el('div',{className:'card suspects ai',role:'status'},
     el('b',{},A.busy?tr('KI prüft die Schritte …'):A.error?tr('KI-Prüfung fehlgeschlagen'):A.found===0?tr('Die KI hat nichts gefunden.')
       :open?tr('{n} KI-Vorschläge',{n:open}):tr('KI-Prüfung')),
     A.error?el('small',{style:'flex-basis:100%;color:#e11d48'},A.error):null,
     el('button',{disabled:A.busy||!A.ready,title:tr('Bilder und Texte gehen an {name}. Danach bestätigen Sie jeden Vorschlag selbst.',{name:A.provider}),
-      onclick:()=>act(()=>pywebview.api.ai_review())},A.busy?tr('Bitte warten …'):tr('Mit KI prüfen')));
+      onclick:()=>act(()=>pywebview.api.ai_review())},A.busy?tr('Bitte warten …'):tr('Mit KI prüfen')),
+    takeable&&!A.busy?el('div',{style:'flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap'},
+      el('button',{className:'primary',title:tr('Alle neuen Texte, Zusammenführungen und Bild-Vorschläge der KI übernehmen. Rückgängig ist möglich.'),
+        onclick:async()=>{await act(()=>pywebview.api.take_all_ai(true));toast(tr('KI-Vorschläge übernommen'))}},tr('Alle übernehmen')),
+      el('button',{onclick:()=>act(()=>pywebview.api.take_all_ai(false))},tr('Alle verwerfen'))):null);
 }
 function suspectsBar(){
   const n=data.steps.filter(s=>s.suspect).length;
@@ -855,7 +860,8 @@ function item(s,i,number){
     el('span',{className:'n'},s.section?'§':number),
     s.thumb?el('img',{className:'thumb',src:s.thumb,alt:'',draggable:false}):el('span',{className:'thumb'}),
     el('p',{},s.text||tr('(ohne Überschrift)')),
-    !s.suspect&&(s.aiText||s.aiMerge||s.hints?.length||s.autoRedact?.length)?el('div',{className:'why'},el('b',{},'✦ '+tr(s.aiText||s.aiMerge||s.hints?.some(h=>h.src=='ai')?'KI-Vorschlag':'Vorschlag'))):null,
+    !s.suspect&&(s.aiText||s.aiMerge||s.hints?.length||s.autoRedact?.length)?el('div',{className:'why'},el('b',{},'✦ '+tr(s.aiText||s.aiMerge||s.hints?.some(h=>h.src=='ai')?'KI-Vorschlag':'Vorschlag')
+      +(s.aiText?': „'+s.aiText+'“':s.aiMerge?': „'+s.aiMerge.text+'“':''))):null,
     s.suspect?el('div',{className:'why',title:suspectReason(s.suspect,s.aiReason)},el('b',{},tr('Wahrscheinlich überflüssig')),...suspectButtons(i)):null);
 }
 function tool(label,tip,onclick,props={}){return el('button',{onclick,title:tip,...props},label)}

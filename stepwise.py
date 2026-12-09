@@ -5655,6 +5655,28 @@ class Guide:
 
     AI_KEYS = ("ai_merge", "ai_text", "ai_reason")
 
+    def take_all_ai(self, accept, lang):
+        """Alle KI-Vorschläge (Texte, Zusammenführen, Werkzeuge) übernehmen oder verwerfen – ein Rückgängig-Schritt.
+        Als überflüssig markierte Schritte entscheidet „Alle entfernen/behalten“. Gibt die Anzahl zurück."""
+        todo = [i for i, s in enumerate(self.steps)
+                if s.get("ai_text") or s.get("ai_merge") or any(h.get("src") == "ai" for h in s.get("hints") or [])]
+        if not todo:
+            return 0
+        self.snapshot()
+        undo, n = self.undo_stack[-1], 0
+        for i in reversed(todo):                 # von hinten, damit Zusammenführen die Nummern nicht verschiebt
+            s = self.steps[i]
+            for k in reversed(range(len(s.get("hints") or []))):
+                if s["hints"][k].get("src") == "ai":
+                    self.take_hint(i, k, accept)
+                    n += 1
+            for field in ("ai_text", "ai_merge"):
+                if self.steps[i].get(field):
+                    self.take_ai(i, field, accept, lang)
+                    n += 1
+        del self.undo_stack[self.undo_stack.index(undo) + 1:]     # nur ein Rückgängig-Schritt
+        return n
+
     def take_hint(self, i, k, accept):
         """Werkzeug-Vorschlag k an Schritt i übernehmen oder verwerfen."""
         s = self.steps[i] if 0 <= i < len(self.steps) else None

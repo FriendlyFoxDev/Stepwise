@@ -434,7 +434,7 @@ class Controller:
         lang, brand = self.s["ui_lang"], self._brand()
         try:
             found = ai.review(self.s, steps, lang, self.s.get("desc_tone"), lambda st: sw.describe(st, lang),
-                              lambda st, n: sw.compose(st, "simple", brand, n)[:2])
+                              lambda st, n: sw.compose(st, "simple", brand, n)[:2], sw.log)
         except ai.AiError as e:
             self.ai_error = str(e)
         except Exception as e:
@@ -451,6 +451,12 @@ class Controller:
 
     def take_hint(self, i, k, accept):
         return self._edit(i, lambda: self.guide.take_hint(i, k, accept))
+
+    def take_all_ai(self, accept):
+        with self._lock:
+            if not self.recording and self.guide.take_all_ai(accept, self.s["ui_lang"]):
+                self.save()
+            return self.view()
 
     def confirm_redact(self, i, keep):
         return self._edit(i, lambda: self.guide.confirm_redact(i, keep))
@@ -1058,6 +1064,9 @@ class Api:
 
     def take_hint(self, i, k, accept):
         return self._c.take_hint(int(i), int(k), bool(accept))
+
+    def take_all_ai(self, accept):
+        return self._c.take_all_ai(bool(accept))
 
     def confirm_redact(self, i, keep):
         return self._c.confirm_redact(int(i), bool(keep))
